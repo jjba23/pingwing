@@ -15,6 +15,14 @@ works.
 
 ------------------
 
+* v0.6.16 -- 2026-11-29
+
+** Changed
+
+- The pinned jointhefreeworld channel moves to its v2.0.2 revision, which
+  carries =guile-dokgen= 0.23.2 and the rest of the collection at the same
+  commit.
+
 * v0.6.15 -- 2026-11-26
 
 ** Changed
