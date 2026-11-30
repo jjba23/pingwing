@@ -204,3 +204,9 @@ fail -- the doctype one ("the message a client receives opens with it", a
 =string-contains= answered with an index where a =#t= was expected) and a count
 of 5 where 4 was expected -- and they failed before this release too.  They are
 recorded rather than fixed here, which is why they are named.
+* 0.6.19 (2026-11-30)
+
+** Changed
+
+- The release logic is one ritual, the same in every project: `maak release' writes the copies, the notes, the commit, the tag, the push and the release on the forge.
+
