@@ -15,6 +15,12 @@ works.
 
 ------------------
 
+* v0.6.20 (2026-12-02)
+
+** Changed
+
+- Builds against Guix master at ecbebf72 and the channel that carries jointhefreeworld 2.0.9; nothing else changed.
+
 * v0.6.19 (2026-11-30)
 
 ** Changed
