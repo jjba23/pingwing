@@ -15,6 +15,12 @@ works.
 
 ------------------
 
+* v0.6.21 (2026-12-02)
+
+** Changed
+
+- Every asset ~dokgen~ writes is copied beside the chapter, so a published API reference no longer 404s on ~dokgen-index.json~ and ~dokgen-mermaid.js~.
+
 * v0.6.20 (2026-12-02)
 
 ** Changed
