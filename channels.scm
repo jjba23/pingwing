@@ -9,7 +9,7 @@
 
 (list (channel
         (name 'guix)
-        (url "https://codeberg.org/guix/guix.git")
+        (url "https://github.com/guix-mirror/guix.git")
         (branch "master")
         (commit "ecbebf72c5f59f96aed8d18cfdd0097d7230a1e2")
         (introduction

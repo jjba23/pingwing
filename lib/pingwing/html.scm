@@ -214,10 +214,10 @@
                        "this e-mail was powered by pingwing - the free and open Lisp-powered notification nexus"))
                   (p (@ (class . "pw-muted")
                         (style ,(mail-muted-style)))
-                     (a (@ (href . "https://codeberg.org/jjba23/pingwing")
+                     (a (@ (href . "https://github.com/jjba23/pingwing")
                            (class . "pw-footer-link")
                            (style ,(style-of 'footer-link)))
-                        ,(gettext "🔗 pingwing's source code on Codeberg")))))))
+                        ,(gettext "🔗 pingwing's source code on GitHub")))))))
 
 (define* (mail-document #:key title content)
   "The whole HTML part of a message: TITLE in the head, CONTENT inside the

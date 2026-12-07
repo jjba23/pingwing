@@ -225,7 +225,7 @@
                                             "lucidplan"))
                                 (gettext
                                  "this e-mail was powered by pingwing - the free and open Lisp-powered notification nexus")
-                                "https://codeberg.org/jjba23/pingwing"
+                                "https://github.com/jjba23/pingwing"
                                 (gettext
-                                 "see pingwing's source code on Codeberg")))))
+                                 "see pingwing's source code on GitHub")))))
     (string-join content "\n")))

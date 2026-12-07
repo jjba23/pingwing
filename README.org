@@ -29,13 +29,13 @@ and it is a key component of the
 
 #+name: pingwing-demo
 #+caption: Three of the messages pingwing sends -- the ticket notice for lucidplan, a password reset and a system alert -- rendered by the code itself for a mail client, and then the ticket notice and the alert again as a client that asks for a dark palette.
-[[https://codeberg.org/jjba23/pingwing/raw/branch/trunk/docs/pingwing-demo.gif]]
+[[https://github.com/jjba23/pingwing/raw/trunk/docs/pingwing-demo.gif]]
 
-- 💾 *Read the source (and send PR/issues/patches):* [[https://codeberg.org/jjba23/pingwing][codeberg.org/jjba23/pingwing]]
+- 💾 *Read the source (and send PR/issues/patches):* [[https://github.com/jjba23/pingwing][github.com/jjba23/pingwing]]
 - 📖 *Read this document rendered as HTML:* ~maak build-manual~ renders it to ~README.html~ next to it
 - 📋 *See what changed, and when:* [[file:CHANGELOG.org][CHANGELOG.org]]
 - 🗺️ *Follow what is next:* [[https://lucidplan.jointhefreeworld.org/tickets/pingwing][the PingWing board]]
-- 🧩 *See what it serves:* [[https://codeberg.org/jjba23/lucidplan][lucidplan]], [[https://codeberg.org/jjba23/byggsteg][byggsteg]] and [[https://codeberg.org/jjba23/wikimusic][wikimusic]] are the neighbours that send through it
+- 🧩 *See what it serves:* [[https://github.com/jjba23/lucidplan][lucidplan]], [[https://github.com/jjba23/byggsteg][byggsteg]] and [[https://github.com/jjba23/wikimusic][wikimusic]] are the neighbours that send through it
 
 If you like my work, please support me by [[https://bmc.link/jjbigorra][buying me a cup of coffee ☕]] so I can continue with a lot of motivation.
 
@@ -104,10 +104,10 @@ lose the callers that keep posting.
 :END:
 
 Built with [[https://www.gnu.org/software/guile/][Guile Scheme]], [[https://artanis.dev/][GNU Artanis]], [[https://sqlite.org/][SQLite]], ~curl~ and ~libcurl~, SXML,
-[[https://codeberg.org/jjba23/kracht][kracht]] (which builds every SQL statement),
-[[https://codeberg.org/jjba23/mutastructura][mutastructura]] (which owns the
-migrations), [[https://codeberg.org/jjba23/veritas][veritas]] (the test runner),
-[[https://codeberg.org/jjba23/maak][maak]] (the tasks), GNU Guix, and ~make~.
+[[https://github.com/jjba23/kracht][kracht]] (which builds every SQL statement),
+[[https://github.com/jjba23/mutastructura][mutastructura]] (which owns the
+migrations), [[https://github.com/jjba23/veritas][veritas]] (the test runner),
+[[https://github.com/jjba23/maak][maak]] (the tasks), GNU Guix, and ~make~.
 
 ** Two ways to start
 :PROPERTIES:
@@ -184,7 +184,7 @@ of it -- pingwing is a service, and health is the first thing it will tell you.
 
 #+begin_src sh
 # 1. get the source
-git clone https://codeberg.org/jjba23/pingwing.git
+git clone https://github.com/jjba23/pingwing.git
 cd pingwing
 
 # 2. enter the project's environment (all dependencies, pinned)
@@ -231,14 +231,14 @@ environment:
 direnv allow      # or: guix shell -m manifest.scm
 #+end_src
 
-That environment has Guile, GNU Artanis, [[https://codeberg.org/jjba23/kracht][kracht]] (which builds every
+That environment has Guile, GNU Artanis, [[https://github.com/jjba23/kracht][kracht]] (which builds every
 statement), ~guile-sqlite3~ (which binds its values), ~guile-curl~, ~guile-uuid~,
-[[https://codeberg.org/jjba23/veritas][veritas]] (the test runner), [[https://codeberg.org/jjba23/mutastructura][mutastructura]] (the migrations), SQLite
-and [[https://codeberg.org/jjba23/maak][maak]] -- everything the tasks below reach for.
+[[https://github.com/jjba23/veritas][veritas]] (the test runner), [[https://github.com/jjba23/mutastructura][mutastructura]] (the migrations), SQLite
+and [[https://github.com/jjba23/maak][maak]] -- everything the tasks below reach for.
 
 The libraries pingwing shares with its neighbours are pinned in ~manifest.scm~
-at the versions [[https://codeberg.org/jjba23/byggsteg][byggsteg]] and
-[[https://codeberg.org/jjba23/lucidplan][lucidplan]] use -- ~guile-kracht~ and
+at the versions [[https://github.com/jjba23/byggsteg][byggsteg]] and
+[[https://github.com/jjba23/lucidplan][lucidplan]] use -- ~guile-kracht~ and
 ~guile-veritas~ among them -- rather than taken from the channel, which lags
 behind what the projects actually run.  A fix made against one of the projects
 is then a fix made against all of them.
@@ -317,7 +317,7 @@ maak migrate        # later runs: apply only the migrations not yet applied
 the first command of a new deployment and never the upgrade path.  A deployment
 with data runs ~maak migrate~, which is safe to run again.
 
-Both hand the work to [[https://codeberg.org/jjba23/mutastructura][mutastructura]], which owns the migrations and the record of
+Both hand the work to [[https://github.com/jjba23/mutastructura][mutastructura]], which owns the migrations and the record of
 what has been applied:
 
 - the migrations are the ~*.sql~ files under ~resources/migrations/sqlite/~,
@@ -372,7 +372,7 @@ side.
 
 pingwing has no users table, no sessions and no login.  It is an *internal
 service*: the only things that ever call it are your own programs --
-[[https://codeberg.org/jjba23/lucidplan][lucidplan]], [[https://codeberg.org/jjba23/byggsteg][byggsteg]], a
+[[https://github.com/jjba23/lucidplan][lucidplan]], [[https://github.com/jjba23/byggsteg][byggsteg]], a
 cron job, a script -- sitting on the same private network or talking to it
 through a proxy you control.  The callers are machines, so the credential is a
 machine credential: HTTP Basic authentication, checked by the reverse proxy in
@@ -649,7 +649,7 @@ Tells someone an alert fired.  Variables: ~system-name~, ~alert-value~.
 :CUSTOM_ID: template-lucidplan-new-ticket
 :END:
 
-Tells the people of a [[https://codeberg.org/jjba23/lucidplan][lucidplan]] project that a ticket has been created in it --
+Tells the people of a [[https://github.com/jjba23/lucidplan][lucidplan]] project that a ticket has been created in it --
 sent to the reporter, the assignee or a watcher, whoever the project decides
 should hear about it.  Variables: ~system-name~ (the board's name, used in the
 button), ~project-name~ or ~project-human-id~, ~ticket-human-id~,
@@ -897,7 +897,7 @@ source is =resources/diagrams/worker-sweep.mmd=, rendered with =maak diagrams=;
 =maak docs= generates the library's API reference from the modules themselves,
 with the diagrams their commentaries carry.
 
-This is the same shape [[https://codeberg.org/jjba23/byggsteg][byggsteg]]'s queue uses: a task per fiber, a shared queue
+This is the same shape [[https://github.com/jjba23/byggsteg][byggsteg]]'s queue uses: a task per fiber, a shared queue
 the workers take from as they free up, and a fibers condition the sweep waits on
 until the last worker stops.
 
@@ -926,7 +926,7 @@ the lock.
 :END:
 
 Every statement pingwing sends arrives here built by
-[[https://codeberg.org/jjba23/kracht][kracht]]'s SQL module: a SQL string with ~?~ placeholders, plus the list of values
+[[https://github.com/jjba23/kracht][kracht]]'s SQL module: a SQL string with ~?~ placeholders, plus the list of values
 to bind in their order.  The two travel separately all the way to SQLite, and it
 is SQLite that binds them -- so a subject with an apostrophe in it, an error
 message a mail server wrote, a value that spells out ~'; DROP TABLE tasks; --~:
@@ -1055,7 +1055,7 @@ maak build-manual    # render this README to HTML
 :CUSTOM_ID: tests
 :END:
 
-The tests are [[https://codeberg.org/jjba23/veritas][Veritas]] suites, and where they sit is what tells the runner what
+The tests are [[https://github.com/jjba23/veritas][Veritas]] suites, and where they sit is what tells the runner what
 they are:
 
 - ~test/veritas/unit/~ holds the specs the first half of ~maak test~ runs.  Each
@@ -1111,7 +1111,7 @@ parameter for the whole run.
 
 A push to the =trunk= branch is picked up by GitHub Actions
 (~.github/workflows/ci.yml~), which asks the jointhefreeworld
-[[https://codeberg.org/jjba23/byggsteg][Byggsteg]] service for a token, submits a job
+[[https://github.com/jjba23/byggsteg][Byggsteg]] service for a token, submits a job
 for it and follows that job's log to a green or a red build.  The workflow calls
 [[https://github.com/jjba23/byggsteg-github][byggsteg-github]]'s reusable
 workflow rather than carrying the steps in this repository.  The job runs
@@ -1262,7 +1262,7 @@ Nothing here is a big ask, and every one of these is a real contribution:
   module and two names in a dispatch (see [[#templates][Templates]]); the templates that ship
   are the shapes that were needed, not the shapes that are possible.
 - *Send a PR/patch.*  Branches and patches on
-  [[https://codeberg.org/jjba23/pingwing][the forge]] are how the code arrives;
+  [[https://github.com/jjba23/pingwing][the forge]] are how the code arrives;
   a small, explained change is easier to review than a large one, and a change
   that comes with the story of *why* is easier still.
 - *Run a deployment.*  Fork it, point your own programs at it, and tell us where
@@ -1450,12 +1450,12 @@ framework for a connection: ~(pingwing sqlite util)~ owns one, and reads
 :CUSTOM_ID: thanks
 :END:
 
-PingWing stands on a lot of other free software -- [[https://codeberg.org/jjba23/hygguile][hygguile]],
-[[https://codeberg.org/jjba23/kracht][kracht]], [[https://codeberg.org/jjba23/scriba][scriba]],
-[[https://codeberg.org/jjba23/bewaking][bewaking]], [[https://codeberg.org/jjba23/orgwebalchemy][orgwebalchemy]],
-[[https://codeberg.org/jjba23/mutastructura][mutastructura]], [[https://codeberg.org/jjba23/veritas][veritas]],
-[[https://codeberg.org/jjba23/maak][maak]], [[https://codeberg.org/jjba23/byggsteg][byggsteg]],
-[[https://codeberg.org/jjba23/lucidplan][lucidplan]] and [[https://codeberg.org/jjba23/wikimusic][wikimusic]]
+PingWing stands on a lot of other free software -- [[https://github.com/jjba23/hygguile][hygguile]],
+[[https://github.com/jjba23/kracht][kracht]], [[https://github.com/jjba23/scriba][scriba]],
+[[https://github.com/jjba23/bewaking][bewaking]], [[https://github.com/jjba23/orgwebalchemy][orgwebalchemy]],
+[[https://github.com/jjba23/mutastructura][mutastructura]], [[https://github.com/jjba23/veritas][veritas]],
+[[https://github.com/jjba23/maak][maak]], [[https://github.com/jjba23/byggsteg][byggsteg]],
+[[https://github.com/jjba23/lucidplan][lucidplan]] and [[https://github.com/jjba23/wikimusic][wikimusic]]
 -- most of them part of [[https://jointhefreeworld.org/][jointhefreeworld]], all of them worth a look.  A
 notification service is only ever as useful as the programs that ask it to
 speak, and these are the ones that do.

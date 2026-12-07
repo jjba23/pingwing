@@ -47,7 +47,7 @@
      (origin
        (method git-fetch)
        (uri (git-reference
-             (url "https://codeberg.org/jjba23/hygguile.git")
+             (url "https://github.com/jjba23/hygguile.git")
              (commit (string-append "v" version))))
        (file-name (git-file-name name version))
        (sha256
@@ -57,7 +57,7 @@
     (arguments
      (list
       #:source-directory "src"))
-    (home-page "https://codeberg.org/jjba23/hygguile")
+    (home-page "https://github.com/jjba23/hygguile")
     (synopsis "Web UI component library for Guile Scheme projects")
     (description
      "Hygguile is a library that allows you to create cozy web user-interfaces
@@ -77,7 +77,7 @@ easing the learning curve, and reducing the cognitive load.")
      (origin
        (method git-fetch)
        (uri (git-reference
-             (url "https://codeberg.org/jjba23/kracht.git")
+             (url "https://github.com/jjba23/kracht.git")
              (commit (string-append "v" version))))
        (file-name (git-file-name name version))
        (sha256
@@ -87,7 +87,7 @@ easing the learning curve, and reducing the cognitive load.")
     (arguments
      (list
       #:source-directory "src"))
-    (home-page "https://codeberg.org/jjba23/kracht")
+    (home-page "https://github.com/jjba23/kracht")
     (synopsis
      "Good prelude for Guile Scheme, an opt-in enhancement to the standard library")
     (description
@@ -102,7 +102,7 @@ easing the learning curve, and reducing the cognitive load.")
      (origin
        (method git-fetch)
        (uri (git-reference
-             (url "https://codeberg.org/jjba23/bewaking.git")
+             (url "https://github.com/jjba23/bewaking.git")
              (commit (string-append "v" version))))
        (file-name (git-file-name name version))
        (sha256
@@ -112,7 +112,7 @@ easing the learning curve, and reducing the cognitive load.")
     (arguments
      (list
       #:source-directory "src"))
-    (home-page "https://codeberg.org/jjba23/bewaking")
+    (home-page "https://github.com/jjba23/bewaking")
     (synopsis "Authentication / Authorization library for Guile Scheme")
     (description
      "bewaking is a library that helps you with secure tokens.
@@ -132,7 +132,7 @@ user sessions on the web or authenticating API calls.")
      (origin
        (method git-fetch)
        (uri (git-reference
-             (url "https://codeberg.org/jjba23/scriba.git")
+             (url "https://github.com/jjba23/scriba.git")
              (commit (string-append "v" version))))
        (file-name (git-file-name name version))
        (sha256
@@ -153,7 +153,7 @@ Key features include an auto-logger configured via environment variables,
 dynamically scoped log contexts using Scheme parameters, ahead-of-time log
 level filtering, and minimal runtime overhead achieved through memoization
 and compile-time macros.")
-    (home-page "https://codeberg.org/jjba23/scriba")
+    (home-page "https://github.com/jjba23/scriba")
     (license license:lgpl3+)))
 
 (define-public guile-veritas
@@ -197,7 +197,7 @@ concurrently by default.")
      (origin
        (method git-fetch)
        (uri (git-reference
-             (url "https://codeberg.org/jjba23/mutastructura.git")
+             (url "https://github.com/jjba23/mutastructura.git")
              (commit (string-append "v" version))))
        (file-name (git-file-name name version))
        (sha256
@@ -237,7 +237,7 @@ concurrently by default.")
     (propagated-inputs (list guile-dbi guile-dbd-mysql guile-dbd-sqlite3
                              guile-dbd-postgresql guile-gcrypt))
     (inputs (list guile-3.0 bash-minimal coreutils util-linux))
-    (home-page "https://codeberg.org/jjba23/mutastructura")
+    (home-page "https://github.com/jjba23/mutastructura")
     (synopsis "Relational database schema migrations powered by Guile Scheme")
     (description
      "Mutastructura provides a familiar, declarative and transactional
