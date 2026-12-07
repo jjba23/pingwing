@@ -222,15 +222,29 @@ whatever file is already there, which is why a deployment that has data runs
              ".")))
 
 (define (test)
-  "Run the project's test suite with Veritas.
+  "Run the project's test suite with Veritas: the unit specs, then the
+integration ones.
 
 The runner scans ./test for suites and loads each spec as a module, which is
 why the specs under test/veritas/unit are named `(veritas unit ...)': that is
 the name the runner derives from where they sit, and `-L ./test' is what lets
-Guile resolve it."
+Guile resolve it.  The second run is the same runner asked for the other
+category, so the integration spec that starts a server runs in the same gate as
+the rest rather than in one of its own.
+
+The type is set through the environment rather than as a `VAR=value' word in
+the command: a Guix shell runs the program it is given without a shell in
+between, so an assignment written as a word would be read as the name of a
+program.  `#:env' passes it through `env', which reaches the guile that runs
+the specs."
   (time-machine-manifest-shell (list "guile" "-L" "./lib" "-L" "."
                                      "-L" "./test"
                                      "-c" "'(begin (use-modules (veritas runner)) (run-tests))'")
+                               #:verbose? #t)
+  (time-machine-manifest-shell (list "guile" "-L" "./lib" "-L" "."
+                                     "-L" "./test"
+                                     "-c" "'(begin (use-modules (veritas runner)) (run-tests))'")
+                               #:env '("VERITAS_TEST_TYPE=integration")
                                #:verbose? #t))
 
 (define (test-benchmark)

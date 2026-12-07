@@ -264,7 +264,7 @@ above.  ~maak --list~ names them all; the ones you will reach for most:
 | =maak production-server=   | The same, with ~conf/production.conf~                                     |
 | =maak dev= (=maak hr=)     | Restart the server when a =scm=, =css= or =js= file changes               |
 | =maak kill-server=         | Stop whatever is listening on the project's port                          |
-| =maak test=                | Run the unit suite under ~test/veritas/unit~                              |
+| =maak test=                | Run the unit suite under ~test/veritas/unit~, then the integration one under ~test/veritas/integration~ |
 | =maak test-benchmark=      | Run the benchmarks under ~test/veritas/benchmark~                         |
 | =maak fmt=                 | Format every Scheme file the way the Guix style guide does                |
 | =maak build-manual=        | Render this document to ~README.html=                                     |
@@ -1037,8 +1037,9 @@ maak build-manual    # render this README to HTML
     live;
 - ~resources/migrations/sqlite/~ -- the schema, oldest first, applied by
   ~maak migrate~;
-- ~test/veritas/unit/~ and ~test/veritas/benchmark/~ -- the specs and the
-  benchmarks, one file per area;
+- ~test/veritas/unit/~, ~test/veritas/integration/~ and ~test/veritas/benchmark/~
+  -- the specs, the spec that runs against a server, and the benchmarks, one file
+  per area;
 - ~conf/artanis.conf= and =conf/production.conf~ -- the port, the database, the
   server core and the cookie lifetime;
 - ~ENTRY~ -- Artanis's entry file: the static file types, the gettext domain,
@@ -1057,12 +1058,14 @@ maak build-manual    # render this README to HTML
 The tests are [[https://codeberg.org/jjba23/veritas][Veritas]] suites, and where they sit is what tells the runner what
 they are:
 
-- ~test/veritas/unit/~ holds the specs ~maak test~ runs.  Each file names the
-  module it must have for its position (~(veritas unit mail-spec)~), which is how
-  the runner loads it; the encodings that keep a message intact on the wire, the
-  shape of the message itself, what each template promises to say, and -- against
-  a temporary SQLite file built from the project's own migrations -- what the
-  task repository stores and reads back are all covered there.
+- ~test/veritas/unit/~ holds the specs the first half of ~maak test~ runs.  Each
+  file names the module it must have for its position (~(veritas unit
+  mail-spec)~), which is how the runner loads it; the encodings that keep a
+  message intact on the wire, the shape of the message itself, what each template
+  promises to say, what the queue's worker does with a batch and with a row it
+  cannot process, and -- against a temporary SQLite file built from the project's
+  own migrations -- what the task repository stores and reads back are all
+  covered there.
   ~templates-spec.scm~ is the one to know when you touch a colour or a tag: it
   holds the markup each template is handed to a paragraph (nothing closes before
   it opens), the reach of the dark override (nothing paints without a class that
@@ -1070,12 +1073,36 @@ they are:
   and the completeness of that last check (a colour a message ships has to be a
   colour the floor was applied to).  Each of those is asserted over all three
   templates, so a new template is covered the day it is added.
+- ~test/veritas/integration/~ holds the specs the second half runs: what a caller
+  meets over HTTP, rather than a module called in process.  ~api-spec.scm~ copies
+  the tree a server needs into the temporary directory, writes the ~env.scm~ a
+  deployment would have (pointing at a mail server nothing is listening on), runs
+  the shipped ~conf/artanis.conf~ through ~art work~ on a port of its own, and
+  asks it the questions a caller would: a liveness probe, a path nothing routes,
+  the requests the task API refuses and why, and a task posted and read back --
+  including that the queue worker takes it.  The server is stopped and the copy
+  removed however the readings end, so a failed request cannot leave a process
+  behind.  The port is 50078, and ~PINGWING_TEST_PORT~ names another one.
 - ~test/veritas/benchmark/~ holds the benchmarks ~maak test-benchmark~ runs: what
   a notification-sized body costs to encode, and what a sweep's read and a claim
   cost through kracht and SQLite.
+- ~test/support/~ holds what the specs share rather than assert:
+  ~sqlite-fixture.scm~ builds a throwaway database from the project's migrations,
+  so a spec reads the schema a deployment actually has instead of a restatement
+  of it.
 
-Neither needs a mail server, and only the repository specs need a database -- one
-they make and fill themselves, under the temporary directory.
+No unit spec needs a mail server, and only the repository and worker specs need a
+database -- one they make and fill themselves, under the temporary directory.  The
+integration spec starts a server, so it needs a free port, and the tasks it posts
+go to a mail server at ~127.0.0.1:2525~ that nothing is listening on: a delivery
+attempt fails where it stands rather than sending anything anywhere.
+
+Two things about a spec are worth knowing before you add one.  A test that has to
+start a fiber scheduler -- anything calling into the worker's batch -- belongs to
+a suite declared ~#:concurrent? #f~, because Veritas runs the tests of a
+concurrent suite in fibers and a scheduler cannot be started inside one.  And a
+spec's database work happens while its module loads, since ~database-path~ is one
+parameter for the whole run.
 
 ** Continuous integration
 :PROPERTIES:
