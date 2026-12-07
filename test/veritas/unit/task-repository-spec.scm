@@ -25,54 +25,21 @@
   #:use-module (ice-9 format)
   #:use-module (ice-9 ftw)
   #:use-module (ice-9 time)
+  #:use-module (support sqlite-fixture)
   #:use-module (pingwing sqlite util)
   #:use-module (pingwing sqlite task)
   #:use-module (pingwing domain task)
   #:export (spec))
 
 ;;; ====== the database the readings are taken from ======
-
-(define migrations-directory
-  "resources/migrations/sqlite")
+;;;
+;;; The schema is the project's migrations, applied by sqlite3 to a file of our
+;;; own in the temporary directory (`(support sqlite-fixture)' owns that);
+;;; every reading below is taken through the same repository the server and the
+;;; queue worker use.
 
 (define spec-database
-  (string-append (or (getenv "TMPDIR") "/tmp")
-                 "/pingwing-task-repository-spec.db"))
-
-(define (sql-file? name)
-  (string-suffix? ".sql" name))
-
-(define (migration-files)
-  "The migrations, oldest first, the way their file names sort."
-  (sort (map (lambda (name)
-               (string-append migrations-directory "/" name))
-             (filter sql-file?
-                     (scandir migrations-directory))) string<?))
-
-(define (delete-if-present path)
-  (when (file-exists? path)
-    (delete-file path)))
-
-(define (apply-schema!)
-  "Build SPEC-DATABASE from the project's migrations, through sqlite3.
-
-Reading the schema from the migration files rather than restating it here is
-what makes these tests about the database the deployment actually has: a
-migration that a repository disagrees with fails a reading below, rather than
-both drifting together."
-  (for-each delete-if-present
-            (list spec-database
-                  (string-append spec-database "-wal")
-                  (string-append spec-database "-shm")))
-  (for-each (lambda (migration)
-              (let ((status (system (format #f "sqlite3 ~s < ~s" spec-database
-                                            migration))))
-                (unless (zero? status)
-                  (error "could not apply a pingwing migration" migration
-                         status))))
-            (migration-files)))
-
-(apply-schema!)
+  (make-test-database "pingwing-task-repository-spec.db"))
 
 ;; The file this repository talks to, for the rest of this process.
 (database-path spec-database)
