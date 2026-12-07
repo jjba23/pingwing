@@ -107,7 +107,8 @@ Built with [[https://www.gnu.org/software/guile/][Guile Scheme]], [[https://arta
 [[https://github.com/jjba23/kracht][kracht]] (which builds every SQL statement),
 [[https://github.com/jjba23/mutastructura][mutastructura]] (which owns the
 migrations), [[https://github.com/jjba23/veritas][veritas]] (the test runner),
-[[https://github.com/jjba23/maak][maak]] (the tasks), GNU Guix, and ~make~.
+[[https://github.com/jjba23/scriba][scriba]] (the log), [[https://github.com/jjba23/maak][maak]] (the
+tasks), GNU Guix, and ~make~.
 
 ** Two ways to start
 :PROPERTIES:
@@ -236,12 +237,17 @@ statement), ~guile-sqlite3~ (which binds its values), ~guile-curl~, ~guile-uuid~
 [[https://github.com/jjba23/veritas][veritas]] (the test runner), [[https://github.com/jjba23/mutastructura][mutastructura]] (the migrations), SQLite
 and [[https://github.com/jjba23/maak][maak]] -- everything the tasks below reach for.
 
-The libraries pingwing shares with its neighbours are pinned in ~manifest.scm~
-at the versions [[https://github.com/jjba23/byggsteg][byggsteg]] and
-[[https://github.com/jjba23/lucidplan][lucidplan]] use -- ~guile-kracht~ and
-~guile-veritas~ among them -- rather than taken from the channel, which lags
-behind what the projects actually run.  A fix made against one of the projects
-is then a fix made against all of them.
+The libraries pingwing shares with its neighbours -- [[https://github.com/jjba23/kracht][kracht]],
+[[https://github.com/jjba23/scriba][scriba]], [[https://github.com/jjba23/veritas][veritas]],
+[[https://github.com/jjba23/bewaking][bewaking]], [[https://github.com/jjba23/hygguile][hygguile]],
+[[https://github.com/jjba23/mutastructura][mutastructura]] and
+[[https://github.com/jjba23/guile-dokgen][guile-dokgen]] -- come from the
+[[https://github.com/jjba23/guix-jointhefreeworld][jointhefreeworld]] channel
+named in ~channels.scm~, at the release that channel pins.  ~manifest.scm~ does
+not restate them: a version bump is a channel pin there, and a fix made against
+one of the projects is a fix made against all of them.  GNU Artanis is the one
+package still defined in the manifest, because it runs from the tip of
+upstream's master branch, which no channel carries.
 
 *Not on Guix?*  Read ~manifest.scm~ as the list of exactly what you need, and
 install those packages with your own package manager.  The manifest is the
@@ -452,15 +458,111 @@ all that is needed.  Reserve enough of a shutdown grace period for the worker to
 finish a sweep; on restart, anything it did not finish is requeued by the
 stale-task sweep.
 
-** Logs
+** The server's log
 :PROPERTIES:
 :CUSTOM_ID: logs
 :END:
 
-The worker reports to stdout: each failed delivery with its reason, each
-requeue, each task given up on, and each batch it runs.  Point the service's
-stdout at wherever your system keeps logs.  The same reasons are in the
-~last-error~ column, readable with ~GET /api/v1/tasks~ or ~sqlite3~.
+Artanis writes its own lines through whatever logger the application installs,
+and pingwing installs Scriba's: ~ENTRY~ sets ~(current-logger (server-logger))~
+before the server starts, and notes every request as it arrives so that the
+lines written while it is served can name it.  The access line of a response, a
+warning from the rate limiter and a websocket event therefore arrive as Scriba
+records -- one line each, at the severity the status deserves, with the
+request's fields as context.  A 2xx or 3xx response is ~INFO~, a 4xx is
+~WARNING~ and a 5xx is ~ERROR~:
+
+#+begin_example
+[INFO] [2026-12-07 17:21:06 CET] POST /api/v1/tasks -> 201 application/json [method=POST] [path=/api/v1/tasks] [status=201] [mime=application/json] [trace-id=4bf92f3577b34da6a3ce929d0e0e4736] [parent-id=00f067aa0ba902b7] [request-id=4bf92f3577b34da6a3ce929d0e0e4736] [span-id=9f2c41d0b7e6a538]
+[INFO] [2026-12-07 17:21:06 CET] queued a send-email task password-reset from n@example.invalid for 1 recipients [request-id=4bf92f3577b34da6a3ce929d0e0e4736] [method=POST] [path=/api/v1/tasks] [trace-id=4bf92f3577b34da6a3ce929d0e0e4736] [span-id=9f2c41d0b7e6a538]
+[WARNING] [2026-12-07 17:21:31 CET] GET /nope -> 404 text/html [method=GET] [path=/nope] [status=404] [mime=text/html] [request-id=0b1e7a44c9d3f201] [trace-id=0b1e7a44c9d3f201] [span-id=0b1e7a44c9d3f201]
+#+end_example
+
+*** One request, one id
+
+Every request is named, and the name is the same in the access line and in every
+line pingwing writes while serving it.  It is the ~x-request-id~ header when
+something in front of the deployment set one -- a proxy that names its own
+requests has the last word, because the id it wrote is the one its log and a
+support ticket carry -- and otherwise it is the trace id this process opened for
+the request.  So there is always one word to grep: ~request-id=~ and everything
+that happened to that request, in order.
+
+The id is in the answer a failure carries as well, so a caller who meets a 500
+can quote one id rather than the whole conversation:
+
+#+begin_example
+POST /api/v1/tasks -> 500
+{"message": "error saving task in pingwing system: ...",
+ "request-id": "77aa10c4e29b6f38"}
+#+end_example
+
+*** One request, one trace, one delivery
+
+The ids above are W3C [[https://www.w3.org/TR/trace-context/][Trace Context]], the same ~traceparent~ header every
+tracing system speaks.  A request that arrives with one keeps its trace: the
+trace id and the caller's span are kept, and this process opens a span of its
+own below it, which is what ~trace-id~, ~parent-id~ and ~span-id~ on the line
+are.  A request that arrives without one opens a root trace of its own, so an
+untraced deployment still has one id per request rather than none.  A
+~traceparent~ this process cannot read is not an error: the request is served,
+and named by a trace of its own.
+
+A delivery happens minutes later and on the queue worker's own thread, so the
+request's ~traceparent~ is stored on the task's row (~tasks.traceparent~) and
+the worker opens its span below it.  The delivery is then the same trace as the
+request, and a reader who has either id finds both:
+
+#+begin_example
+[INFO] [2026-12-07 17:21:31 CET] processing pingwing task [task-id=8d1f...] [trace-id=4bf92f3577b34da6a3ce929d0e0e4736] [parent-id=9f2c41d0b7e6a538] [span-id=6bca373e2b4682c6]
+[SUCCESS] [2026-12-07 17:21:33 CET] pingwing task complete [task-id=8d1f...] [trace-id=4bf92f3577b34da6a3ce929d0e0e4736] [span-id=6bca373e2b4682c6]
+#+end_example
+
+A task queued by something that is not an HTTP request -- a script inserting a
+row -- carries no ~traceparent~, and its lines are named by ~task-id~ alone.  The
+last line of ~GET /api/v1/tasks~ is still the same reasons in the ~last_error~
+column, readable with ~sqlite3~ without a log at all.
+
+*** What the worker says
+
+Each failed delivery with its reason, each requeue, each task given up on, each
+batch it runs, and each task it picks up.  The worker serves no request, so its
+lines carry no ~request-id~: they carry the ~task-id~ of the delivery they are
+about, which is what joins them to the line the request that queued it wrote.
+
+*** Where the lines go
+
+The adapter follows Scriba's own seam rather than a logger of its own, so the
+~SCRIBA_*~ variables the process was started with decide how and where its lines
+go, exactly as they do for the lines the SQLite layer writes:
+
+| ~SCRIBA_LOGGER~    | ~console~ (the default), ~color-console~, ~json~, ~file~ (which needs ~SCRIBA_FILE_PATH~) or ~syslog~.                     |
+| ~SCRIBA_LOG_LEVEL~ | ~info~ (the default). A deployment at ~warning~ keeps the 4xx and 5xx access lines of a busy server and writes no 2xx one. |
+| ~SCRIBA_OUT_PORT~  | ~stdout~ (the default) or ~stderr~: name the one your service manager reads.                                               |
+|--------------------+----------------------------------------------------------------------------------------------------------------------------|
+
+So a deployment that ships its lines somewhere else says so where it starts the
+server:
+
+#+begin_src sh
+SCRIBA_LOGGER=json SCRIBA_LOG_LEVEL=warning SCRIBA_OUT_PORT=stderr maak production-server
+#+end_src
+
+Scriba's own manual documents the rest of the variables, the layouts and the
+backends; pingwing names none of them in its code, which is what lets the
+environment choose.  A logger set with ~set-current-logger!~ -- by a ~SIGHUP~
+handler that moves a running deployment to another level, say -- is the one the
+next line uses, because the seam is read per line rather than captured once.
+
+Not every line Artanis writes takes that road: the ~[Client]~ note it prints for
+a request, and the ~[EXCEPTION]~, ~[WARN]~ and ~[REASON]~ blocks of its exception
+handler, go straight to its ports.  They are the framework saying it is about to
+do something drastic, and they keep the framework's own shape.
+
+The address in an access line is the socket's peer.  If you put a proxy in front
+and turn on ~server.nginx~, every line names the proxy instead; point the
+adapter's ~#:client~ at the header that proxy sets (Scriba's integration guide
+has the procedure), or leave ~server.nginx~ off.
 
 ** The database (backups)
 :PROPERTIES:
@@ -1028,6 +1130,8 @@ maak build-manual    # render this README to HTML
     the connection, the lock and the value binding every statement goes through;
   - =tasks.scm= -- the worker: the sweeps, the claims, the fibers and the threads
     that make a delivery;
+  - =log.scm= -- the deployment's log: the logger, the id a request is named by,
+    the trace that crosses the queue, and the line each level is written at;
   - =mail.scm= -- the SMTP conversation, the message bytes and the encodings that
     keep them intact on the wire;
   - =html.scm= and =css.scm= -- the furniture and the palette every message is
@@ -1042,8 +1146,9 @@ maak build-manual    # render this README to HTML
   per area;
 - ~conf/artanis.conf= and =conf/production.conf~ -- the port, the database, the
   server core and the cookie lifetime;
-- ~ENTRY~ -- Artanis's entry file: the static file types, the gettext domain,
-  and the settings and the worker that start with the server;
+- ~ENTRY~ -- Artanis's entry file: the logger the framework writes through, the
+  hook that names each request, the static file types, the gettext domain, and
+  the settings and the worker that start with the server;
 - ~maak.scm=, =manifest.scm=, =channels.scm~ -- the tasks, the packages, and the
   revision they are pinned to;
 - ~docs/~ -- the manual's own pictures and the script that redraws them;

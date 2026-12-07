@@ -29,7 +29,9 @@
   ;; The metadata columns, in the order an operator reads them.  The template
   ;; variables and the recipients are in this list because a task row is what
   ;; the queue works from; `get-recent-tasks' names a narrower list, since a
-  ;; reset link is a secret and has no business on the way to a browser.
+  ;; reset link is a secret and has no business on the way to a browser.  The
+  ;; `traceparent' is the worker's too: it is what continues the trace of the
+  ;; request that queued the task, and a reader of the queue has no use for it.
   (define columns
     '(id task-status
          task-type
@@ -39,6 +41,7 @@
          sender-address
          subject
          recipients
+         traceparent
          created-at
          updated-at
          attempts

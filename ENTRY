@@ -16,8 +16,30 @@
              (ice-9 i18n)
              (pingwing sqlite task)
              (pingwing domain task)
-             (artanis utils))
+             (pingwing log)
+             (artanis utils)
+             (artanis logger))
 ;; Put whatever you want to be called before server initilization here
+
+;; The framework's own lines -- the access line of every response, a warning from
+;; the rate limiter, a websocket handshake or a failure after one -- are handed to
+;; Scriba rather than printed by Artanis: one line per event, at the severity its
+;; status deserves, with the request's method, path, status and client as context.
+;; `(pingwing log)' builds that adapter, adopts the W3C `traceparent' a request
+;; arrives with, and opens a trace for a request that carries none, so one id
+;; names a request in the access line and in every line the request wrote.  It
+;; follows Scriba's own seam, so the SCRIBA_* variables the process was started
+;; with (SCRIBA_LOGGER, SCRIBA_LOG_LEVEL, SCRIBA_OUT_PORT) decide how and where,
+;; as they do for the lines pingwing writes; see "Logs" in the manual.
+(current-logger (server-logger))
+
+;; The request is noted on the thread that will serve it, before the route is
+;; dispatched: that is what lets a line written anywhere in a handler name the
+;; request, its path and its trace without the handler passing anything down,
+;; what makes the access line written at the end of the request name the same
+;; ids, and what puts the request's traceparent in reach of the task it queues.
+;; It has to be registered before the server starts.
+(run-after-request! serve-request!)
 
 (init-server #:statics '(png gif
                              jpg
@@ -43,7 +65,13 @@
 ;; Set base locale for gettext at startup
 (setlocale LC_MESSAGES "en_US.UTF-8")
 
-(load "env.scm")
+(catch #t
+       (lambda ()
+         (log-debug! "loading env.scm")
+         (load "env.scm"))
+       (lambda (key . args)
+         (log-warning! "could not load env.scm: ~a"
+                       (exception-text key args))))
 
 ;; Everything the queue and the sender are tuned by, in one place.
 ;;
@@ -100,7 +128,7 @@
 
 ;; Procedure to stop the pingwing queue worker
 (define (cancel-worker)
-  (display "\nterminating pingwing queue worker\n")
+  (log-info! "terminating pingwing queue worker")
   (cancel-thread worker-thread))
 
 ;; Add a hook on SIGINT to stop the queue worker

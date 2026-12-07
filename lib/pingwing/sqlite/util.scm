@@ -30,8 +30,7 @@
   #:use-module (kracht prelude)
   #:use-module (kracht sql)
   #:use-module (sqlite3)
-  #:use-module (scriba scriba)
-  #:use-module (scriba auto)
+  #:use-module (pingwing log)
   #:export (database-path sqlite-database-path
                           open-database
                           database
@@ -126,12 +125,6 @@ with the `.db' suffix that Artanis' own sqlite3 connector appends."
 ;;; Running a query
 ;;;
 
-;; The sqlite layer's own logger, configured from the environment exactly as
-;; byggsteg's is: a human-readable console layout unless a deployment asks for
-;; JSON.  Statements are logged at debug level, which is off by default.
-(define log
-  (scriba-auto-logger))
-
 (define (bindable-value value)
   "VALUE as something SQLite can hold.
 
@@ -176,8 +169,8 @@ to kracht, which hyphenates the column names the way the domain records expect."
   "Curry DB into a reader: `(execute-read \"name\" query)' where QUERY is a
 <sql-query>.  Rows come back as alists keyed by hyphenated column symbols."
   (lambda (name query)
-    (log-debug log "~a query:\n\t~a\n" name
-               (sql-query-sql query))
+    (log-debug! "~a query:\n\t~a\n" name
+                (sql-query-sql query))
     (with-database-lock (lambda ()
                           (let ((stmt (sqlite-prepare db
                                                       (sql-query-sql query))))
@@ -197,9 +190,9 @@ to kracht, which hyphenates the column names the way the domain records expect."
                                                                               column-names
                                                                               row)
                                                                         rows))))
-                                              (log-debug log "~a rows: ~a\n"
-                                                         name
-                                                         (length rows))
+                                              (log-debug! "~a rows: ~a\n"
+                                                          name
+                                                          (length rows))
                                               (reverse rows)))
                                           (lambda ()
                                             (sqlite-finalize stmt))))))))
@@ -209,8 +202,8 @@ to kracht, which hyphenates the column names the way the domain records expect."
 <sql-query>.  The statement runs to completion and its rows, if it returns any,
 are dropped."
   (lambda (name query)
-    (log-debug log "~a query:\n\t~a\n" name
-               (sql-query-sql query))
+    (log-debug! "~a query:\n\t~a\n" name
+                (sql-query-sql query))
     (with-database-lock (lambda ()
                           (let ((stmt (sqlite-prepare db
                                                       (sql-query-sql query))))

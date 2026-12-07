@@ -33,6 +33,7 @@
                 #:hide (bytevector->string))
   #:use-module (uuid generate)
   #:use-module (curl)
+  #:use-module (pingwing log)
   #:export (pingwing-send-mail build-mail-message
                                quoted-printable-encode
                                rfc2047-encode
@@ -500,18 +501,19 @@ need to read at a glance.  Nothing here throws: a delivery is a value."
                                        #:tmp-dir tmp-dir
                                        #:use-ssl use-ssl
                                        #:verbose verbose)))
-            (if (car verdict) verdict
+            (if (car verdict)
+                (begin
+                  (log-debug! "the server took the message for <~a> on try ~a"
+                              to-address attempt)
+                  verdict)
                 (begin
                   (when (> left 1)
-                    (display (format #f "
-sending to <~a> did not work: ~a
-retrying in ~a seconds...
-"
-                                     to-address
-                                     (cdr verdict)
-                                     (* retry-base-seconds
-                                        (expt 2
-                                              (- attempt 1)))))
+                    (log-warning!
+                     "sending to <~a> did not work: ~a; retrying in ~a seconds"
+                     to-address
+                     (cdr verdict)
+                     (* retry-base-seconds
+                        (expt 2 (- attempt 1))))
                     (sleep (* retry-base-seconds
                               (expt 2
                                     (- attempt 1)))))

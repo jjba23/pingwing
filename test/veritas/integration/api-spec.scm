@@ -231,11 +231,21 @@ it, and the run after this one would find its port taken."
 
 (define (post-task body)
   "The status code and the parsed answer of a POST of BODY to the task API."
+  (post-task-with body '()))
+
+(define (post-task-with body headers)
+  "The status code and the parsed answer of a POST of BODY with HEADERS.
+
+The headers are how a caller speaks the two things a deployment's log is joined
+by: a `traceparent' it is already inside, and the `x-request-id' its own proxy
+gave the request."
   (call-with-values (lambda ()
                       (http-post (string->uri
                                   (string-append base-url "/api/v1/tasks"))
                                  #:body body
-                                 #:headers '((content-type application/json))))
+                                 #:headers (cons '(content-type
+                                                   application/json)
+                                                 headers)))
     (lambda (response answer)
       (values (response-code response)
               (parsed (body-text answer))))))
@@ -296,6 +306,66 @@ field so a reading can send all of them but one."
   (and (only-task)
        (assoc-ref (only-task) key)))
 
+;;; ====== the log two threads share ======
+;;;
+;;; The one task this spec posts arrives inside a trace and under a name, the
+;;; way a request from a program that traces its own calls does.  What the
+;;; deployment should answer with is the same two ids, three times over: in the
+;;; access line Artanis writes, in the line the API writes when it queues the
+;;; task, and -- seconds later, on the queue worker's own thread -- in the line
+;;; its delivery is logged under.
+
+(define caller-request-id
+  (format #f "pingwing-integration-~a" (getpid)))
+
+(define caller-trace-id "a3ce929d0e0e47364bf92f3577b34da6")
+
+(define caller-traceparent
+  (format #f "00-~a-00f067aa0ba902b7-01" caller-trace-id))
+
+(define (log-lines-matching needle)
+  "The lines of the deployment's log that contain NEEDLE."
+  (filter (lambda (line)
+            (string-contains line needle))
+          (string-split (server-log-text) #\newline)))
+
+(define* (wait-for-log-line needle #:key (tries 40))
+  "The first line containing NEEDLE, waited for, or #f when none arrives.
+
+The worker writes its line when it picks the task up, which is after the POST
+has been answered: a reading taken in the same breath as the request would be a
+reading of a line not yet written."
+  (let loop ((left tries))
+    (let ((found (log-lines-matching needle)))
+      (cond ((pair? found)
+             (car found))
+            ((zero? left)
+             #f)
+            (else (usleep 250000) (loop (- left 1)))))))
+
+(define (worker-has-the-task?)
+  "Whether the queue row of the posted task has left `pending' for a worker."
+  (call-with-values (lambda ()
+                      (get* "/api/v1/tasks?limit=50"))
+    (lambda (code content-type body)
+      (set! list-body body)
+      (let ((status (field-of-task "task-status")))
+        (and status
+             (not (equal? status "pending")))))))
+
+(define (wait-for-worker-line)
+  "The line the worker logged the posted task under, or #f when none came."
+  (let ((id (and posted-body
+                 (assoc-ref posted-body "id"))))
+    (and id
+         (wait-for-log-line (format #f "task-id=~a" id)))))
+
+;; The line Artanis writes for the POST, the line the API writes when it queues
+;; the task, and the line the worker writes for its delivery.
+(define access-line #f)
+(define queued-line #f)
+(define worker-line #f)
+
 (define (message-of body)
   (and (list? body)
        (assoc-ref body "message")))
@@ -336,10 +406,13 @@ whether it ever did: ten seconds is longer than the worker's five-second rest."
       (set! no-sender-code code)
       (set! no-sender-body body)))
   ;; The one task this spec does post: nothing is wrong with it, so it is in the
-  ;; queue -- and the queue is where the reading below finds it again.
+  ;; queue -- and the queue is where the reading below finds it again.  It is
+  ;; posted inside a trace and under a name, so the log can be read for both.
   (call-with-values (lambda ()
-                      (post-task (task-body #:subject
-                                            "a subject with it's apostrophe")))
+                      (post-task-with (task-body #:subject
+                                                 "a subject with it's apostrophe")
+                                      `((traceparent . ,caller-traceparent)
+                                        (x-request-id . ,caller-request-id))))
     (lambda (code body)
       (set! posted-code code)
       (set! posted-body body)))
@@ -352,15 +425,11 @@ whether it ever did: ten seconds is longer than the worker's five-second rest."
   ;; the queue.  A sweep takes the row into `processing' before it tries to send
   ;; anything, so one poll after the five-second rest is enough -- and the row
   ;; stays there while the delivery attempt runs, which is longer than the poll.
-  (set! worker-claimed?
-        (poll-until (lambda ()
-                      (call-with-values (lambda ()
-                                          (get* "/api/v1/tasks?limit=50"))
-                        (lambda (code content-type body)
-                          (set! list-body body)
-                          (let ((status (field-of-task "task-status")))
-                            (and status
-                                 (not (equal? status "pending"))))))))))
+  (set! worker-claimed? (poll-until worker-has-the-task?))
+  ;; The three lines that should name the request and the delivery it became.
+  (set! access-line (wait-for-log-line "POST /api/v1/tasks -> 201"))
+  (set! queued-line (wait-for-log-line "queued a send-email task"))
+  (set! worker-line (wait-for-worker-line)))
 
 (with-server take-readings!)
 
@@ -474,5 +543,41 @@ whether it ever did: ten seconds is longer than the worker's five-second rest."
                              #:expect "processing"
                              #:got (field-of-task "task-status")))))
 
+(define log-suite
+  (suite "the log of one request and the delivery it asked for"
+         (test "the access line names the request by the id its caller gave it"
+               (assert-true (string? access-line)
+                            #:name "the deployment wrote an access line")
+               (assert-contains #:name "with the status it answered"
+                                #:expect access-line
+                                #:got "status=201")
+               (assert-contains #:name "under the caller's own name for it"
+                                #:expect access-line
+                                #:got (format #f "request-id=~a"
+                                              caller-request-id))
+               (assert-contains #:name "and inside the caller's trace"
+                                #:expect access-line
+                                #:got (format #f "trace-id=~a"
+                                              caller-trace-id)))
+         (test "the line the API wrote when it queued the task is the same line"
+               (assert-true (string? queued-line)
+                            #:name "the API reported the task it queued")
+               (assert-contains #:name
+                "under the same id as the access line"
+                #:expect queued-line
+                #:got (format #f "request-id=~a" caller-request-id))
+               (assert-contains #:name "in the same trace"
+                                #:expect queued-line
+                                #:got (format #f "trace-id=~a"
+                                              caller-trace-id)))
+         (test "the worker's lines for the delivery continue that trace"
+               (assert-true (string? worker-line)
+                            #:name
+                            "the worker logged the task it took, by its id")
+               (assert-contains #:name
+                "in the trace of the request that queued it"
+                #:expect worker-line
+                #:got (format #f "trace-id=~a" caller-trace-id)))))
+
 (define (spec)
-  (veritas-run service-suite refusal-suite queue-suite worker-suite))
+  (veritas-run service-suite refusal-suite queue-suite worker-suite log-suite))

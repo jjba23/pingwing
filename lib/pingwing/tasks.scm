@@ -67,8 +67,7 @@
   #:use-module (artanis artanis)
   #:use-module (web request)
   #:use-module (web uri)
-  #:use-module (scriba scriba)
-  #:use-module (scriba auto)
+  #:use-module (pingwing log)
   #:use-module (pingwing sqlite task)
   #:use-module (pingwing domain task)
   ;; `(fibers)' and `(ice-9 threads)' both name `sleep'.  The worker paces
@@ -92,14 +91,6 @@
                                    run-one-task
                                    run-tasks-concurrently
                                    call-blocking))
-
-;;; --------------------------------------------------------------- logging
-
-;; The queue's own logger, configured the way byggsteg's is: from the
-;; environment, with a human-readable console layout unless a deployment asks
-;; for JSON.  Every line the worker writes goes through it.
-(define log
-  (scriba-auto-logger))
 
 ;;; ------------------------------------------------------------- settings
 
@@ -153,6 +144,18 @@ the air at once even though libcurl blocks the thread it runs on."
 (define (task-vars task)
   (json-string->scm (assq-ref task
                               'template-vars)))
+
+(define (task-traceparent task)
+  "The `traceparent' TASK was queued under, or #f when its row carries none.
+
+A row written before pingwing stored one -- or by anything that is not an HTTP
+request -- carries the empty string, so the worker's lines are named by the
+task's id alone rather than by a trace that was never there."
+  (let ((stored (assq-ref task
+                          'traceparent)))
+    (and (string? stored)
+         (not (string-null? stored))
+         stored)))
 
 (define (template-var v key)
   (assoc-ref v key))
@@ -339,9 +342,21 @@ the air at once even though libcurl blocks the thread it runs on."
 (define* (pingwing-task-processor #:key task-repo task settings)
   "Handle one task: build its message, deliver it to each recipient, and write
 down what happened.  A task that is still failing but has retries left goes
-back to `pending'; one that has used them up goes to `failed' with the reasons."
-  (log-info log
-            (gettext "processing pingwing task"))
+back to `pending'; one that has used them up goes to `failed' with the reasons.
+
+Every line written for it names the task and the trace of the request that
+queued it, so a delivery is found from the line that asked for it."
+  (call-with-task-context (assq-ref task
+                                    'id)
+                          (lambda ()
+                            (log-info! (gettext "processing pingwing task"))
+                            (process-task #:task-repo task-repo
+                                          #:task task
+                                          #:settings settings))
+                          #:traceparent (task-traceparent task)))
+
+(define* (process-task #:key task-repo task settings)
+  "Deliver TASK and write down what happened, under the task's own log context."
   (let* ((id (assq-ref task
                        'id))
          (template (task-template task))
@@ -356,21 +371,17 @@ back to `pending'; one that has used them up goes to `failed' with the reasons."
                           (known-templates))
                     (body-from-task #:task task))))
     (if (not body)
-        (begin
-          (display (format #f "
-task ~a names no template pingwing knows: ~a
-" id
-                           template))
+        (let ((reason (format #f "unknown template: ~a (known: ~a)"
+                              template
+                              (string-join (map symbol->string
+                                                (known-templates))
+                                           ", "))))
+          (log-error! "task ~a names no template pingwing knows: ~a" id
+                      template)
           (update-task-by-id task-repo id
                              `((task-status . failed) (attempts unquote
                                                                 this-attempt)
-                               (last-error unquote
-                                           (format #f
-                                            "unknown template: ~a (known: ~a)"
-                                            template
-                                            (string-join (map symbol->string
-                                                              (known-templates))
-                                                         ", ")))
+                               (last-error unquote reason)
                                (updated-at unquote now))))
         (let* ((recipients (vector->list (json-string->scm (assq-ref task
                                                                      'recipients))))
@@ -382,35 +393,25 @@ task ~a names no template pingwing knows: ~a
                                    (not (car r))) results)))
           (cond
             ((null? failures)
-             (log-info log
-                       (gettext "pingwing task complete"))
+             (log-success! (gettext "pingwing task complete"))
              (update-task-by-id task-repo id
                                 `((task-status . complete) (attempts unquote
                                                             this-attempt)
                                   (last-error . "")
                                   (updated-at unquote now))))
             ((< this-attempt max-attempts)
-             (display (format #f
-                       "
-task ~a did not go out (attempt ~a of ~a), requeued:
-  ~a
-"
-                       id
-                       this-attempt
-                       max-attempts
-                       (failures->text failures)))
+             (log-warning! (gettext "task ~a did not go out (attempt ~a of ~a), requeued: ~a")
+                           id this-attempt max-attempts
+                           (failures->text failures))
              (update-task-by-id task-repo id
                                 `((task-status . pending) (attempts unquote
                                                            this-attempt)
                                   (last-error unquote
                                               (failures->text failures))
                                   (updated-at unquote now))))
-            (else (display (format #f "
-task ~a gave up after ~a attempts:
-  ~a
-" id
-                                   this-attempt
-                                   (failures->text failures)))
+            (else (log-error! (gettext "task ~a gave up after ~a attempts: ~a")
+                              id this-attempt
+                              (failures->text failures))
                   (update-task-by-id task-repo id
                                      `((task-status . failed) (attempts
                                                                unquote
@@ -449,9 +450,7 @@ fibers only switch at operations, so no two workers can take the same task."
                                    ;; the sweep below would wait for it for ever.
                                    (catch #t work-through-queue
                                           (lambda (key . args)
-                                            (display (format #f
-                                                      "\n  a queue worker stopped: ~a ~s\n"
-                                                      key args))))
+                                            (log-exception! key args)))
                                    (let ((count (+ 1
                                                    (atomic-box-ref stopped))))
                                      (atomic-box-set! stopped count)
@@ -461,19 +460,23 @@ fibers only switch at operations, so no two workers can take the same task."
         (wait finished) #t)))
 
 (define* (run-one-task #:key task-repo task settings)
-  "Run TASK and make sure its row says how it went, whatever happens."
+  "Run TASK and make sure its row says how it went, whatever happens.
+
+A task that raises is logged with the task's own id -- so the line joins the
+rest of its delivery -- and its row is failed with the reason, because a row
+left pending is a message that would be tried for ever."
   (catch #t
          (lambda ()
            (pingwing-task-processor #:task-repo task-repo
                                     #:task task
                                     #:settings settings))
          (lambda (key . args)
-           (let ((reason (format #f "~a ~a" key
-                                 (if (null? args) ""
-                                     (format #f "~s" args)))))
-             (display (format #f "\n  could not process task ~a: ~a\n"
-                              (assq-ref task
-                                        'id) reason))
+           (let ((reason (exception-text key args)))
+             (call-with-task-context (assq-ref task
+                                               'id)
+                                     (lambda ()
+                                       (log-exception! key args))
+                                     #:traceparent (task-traceparent task))
              (update-task-by-id task-repo
                                 (assq-ref task
                                           'id)
@@ -507,13 +510,18 @@ batch of pending tasks concurrently.  Answers the number of tasks it ran."
                                                  (assq-ref task
                                                            'id)))
                              (lambda (key . args)
-                               (display (format #f
-                                         "\n  could not claim task ~a: ~a ~s\n"
-                                         (assq-ref task
-                                                   'id) key args))))) tasks)
-          (log-info log
-                    (gettext "running a batch of pingwing tasks: ~a")
-                    (length tasks))
+                               (call-with-task-context (assq-ref task
+                                                                 'id)
+                                                       (lambda ()
+                                                         (log-exception!
+                                                          key args
+                                                          #:level
+                                                          'warning))
+                                                       #:traceparent
+                                                       (task-traceparent
+                                                        task))))) tasks)
+          (log-info! (gettext "running a batch of pingwing tasks: ~a")
+                     (length tasks))
           (run-fibers (lambda ()
                         (run-tasks-concurrently tasks concurrency
                                                 (lambda (task)
@@ -527,8 +535,7 @@ batch of pending tasks concurrently.  Answers the number of tasks it ran."
 
 (define* (pingwing-worker-thread #:key task-repo settings)
   "The queue worker: sweep, rest, sweep again, for as long as the process lives."
-  (log-info log
-            (gettext "initializing pingwing queue worker"))
+  (log-info! (gettext "initializing pingwing queue worker"))
   (catch #t
          (lambda ()
            (mkdir (setting settings
@@ -545,7 +552,5 @@ batch of pending tasks concurrently.  Answers the number of tasks it ran."
                     (run-sweep #:task-repo task-repo
                                #:settings settings))
                   (lambda (key . args)
-                    (display (format #f
-                                     "\n  the pingwing sweep stopped: ~a ~s\n"
-                                     key args))))
+                    (log-exception! key args)))
            (sleep pause))))

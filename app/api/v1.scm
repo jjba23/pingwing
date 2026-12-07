@@ -18,6 +18,7 @@
         (ice-9 format)
         (srfi srfi-1)
         (artanis artanis)
+        (pingwing log)
         (pingwing domain task)
         (pingwing sqlite task))
 
@@ -65,10 +66,19 @@
   (json-response `((message unquote message))
                  #:status 400))
 
+;; A failure is answered like any other refusal -- a caller gets a status and a
+;; sentence -- and it is written to the log as well, which the caller cannot do
+;; for the deployment: the line carries the request's id, so an answer and a
+;; report of it are joined.  The id goes back in the answer too, which is what
+;; lets the caller quote one id rather than the whole conversation.
 (define (server-error rc message)
-  (display message)
-  (json-response `((message unquote message))
-                 #:status 500))
+  (log-error! "~a" message)
+  (let ((id (current-request-id)))
+    (json-response `((message unquote message)
+                     ,@(if id
+                           `((request-id unquote id))
+                           '()))
+                   #:status 500)))
 
 (post "/api/v1/tasks"
       #:mime 'json
@@ -118,6 +128,11 @@
                       ;; into the statement here: the sqlite layer binds every
                       ;; value, so a subject is a subject and not a piece of
                       ;; SQL, and a task read back is the task that was sent.
+                      ;;
+                      ;; The request's traceparent goes in with them, which is
+                      ;; what a delivery that happens minutes later and on
+                      ;; another thread continues: the worker opens its span
+                      ;; below this request, so one trace id names both.
                       (let ((task-repo (make-sqlite-task-repository)))
                         (insert-task task-repo
                                      `((id unquote uid)
@@ -138,17 +153,29 @@
                                        (recipients unquote
                                                    (scm->json-string
                                                     recipients))
+                                       (traceparent unquote
+                                                    (or (request-traceparent)
+                                                        ""))
                                        (created-at unquote now)
                                        (attempts . 0)
                                        (last-error . "")))
+                        (call-with-task-context uid
+                                                (lambda ()
+                                                  (log-info!
+                                                   (gettext "queued a ~a task ~a from ~a for ~a recipients")
+                                                   task-type template
+                                                   (field b "sender-address")
+                                                   (if (vector? recipients)
+                                                       (vector-length recipients)
+                                                       (length recipients)))))
                         (json-response `((message . "successfully saved task to pingwing system")
                                          (id unquote uid))
                                        #:status 201))))))
                (lambda (key . args)
                  (server-error rc
                                (format #f
-                                "error saving task in pingwing system: ~a ~a"
-                                key args))))))
+                                "error saving task in pingwing system: ~a"
+                                (exception-text key args)))))))
 
 ;; A shallow liveness probe for a reverse proxy or an uptime check.  It needs
 ;; no mail credentials and does not touch the database, so it answers exactly
@@ -207,5 +234,5 @@
               (lambda (key . args)
                 (server-error rc
                               (format #f
-                               "error listing tasks from pingwing system: ~a ~a"
-                               key args))))))
+                               "error listing tasks from pingwing system: ~a"
+                               (exception-text key args)))))))
