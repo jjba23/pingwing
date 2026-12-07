@@ -15,6 +15,16 @@ works.
 
 ------------------
 
+* v0.8.0 (2026-12-07)
+
+** Changed
+
+- The libraries pingwing shares with its neighbours -- kracht, scriba, veritas, bewaking, hygguile and mutastructura, and dokgen -- come from the jointhefreeworld channel named in =channels.scm= rather than being restated in =manifest.scm=, so the tree is built against kracht 0.4.9, scriba 1.2.1, veritas 1.6.8, bewaking 1.0.2, hygguile 2.10.2, mutastructura 0.9.25 and dokgen 0.25.0. GNU Artanis is the one package still defined there, because it runs from the tip of upstream's master branch.
+  - Artanis' own lines are Scriba's now: =ENTRY= installs =server-logger=, so an access line, a rate-limit warning and a websocket event arrive as one record each, at the severity the status deserves, with the request's method, path, status and client as context. =SCRIBA_LOGGER=, =SCRIBA_LOG_LEVEL= and =SCRIBA_OUT_PORT= decide the layout, the level and the destination, as they already did for the SQLite layer.
+  - Every request is named once -- by the =x-request-id= a proxy set, or by the trace id opened for it -- and the same name is on the access line and on every line the request writes. The W3C =traceparent= a request arrives with is adopted; a request that carries none opens a root trace.
+  - A delivery is the same trace as the request that asked for it: the request's traceparent is stored on the task's row (the new =tasks.traceparent= column, which =maak migrate= adds) and the queue worker opens its span below it, naming the =task-id= it is about. A task queued by something that is not an HTTP request carries no trace and is named by its id alone.
+  - The worker's send errors, requeues and batch announcements are log lines rather than =display= output, and an exception is rendered by Guile's own printer, so a =last_error= column and a 500 answer say what actually failed. The 500 answer carries the request id it was served under.
+
 * v0.7.3 (2026-12-07)
 
 ** Changed
