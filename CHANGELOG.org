@@ -15,6 +15,12 @@ works.
 
 ------------------
 
+* v0.7.1 (2026-12-07)
+
+** Changed
+
+- The queue worker and the HTTP API now have tests of their own: a unit spec covering the batch it runs, the message it builds and the rows it writes, and an integration spec that runs the shipped configuration on a port of its own and asks it what a caller asks -- the probe, the refusals, and a task posted and read back. maak test runs both categories, so the release gate and the CI job cover them. Nothing in pingwing's API, file formats or configuration changed.
+
 * v0.7.0 (2026-12-07)
 
 ** Changed
