@@ -15,6 +15,12 @@ works.
 
 ------------------
 
+* v0.7.3 (2026-12-07)
+
+** Changed
+
+- Pin Guix master and the channel that carries jointhefreeworld 2.0.14.
+
 * v0.7.2 (2026-12-07)
 
 ** Changed
