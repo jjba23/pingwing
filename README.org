@@ -1408,6 +1408,14 @@ History:
     19th January, 2015 - offers Artanis to [[https://www.fsf.org/][FSF]]/GNU, and RMS inducts it as an official GNU project. Artanis becomes GNU Artanis.
     29 December 2021 - GNU Artanis donates to HardenedLinux community to connect with product environment more tightly.
 
+pingwing runs Artanis from the tip of upstream's master branch rather than from
+the 1.3.0 release the channel carries: ~manifest.scm~ pins the commit, and
+bumping that commit (and the hash beside it) is how a newer master is taken.
+Artanis' own database pool stays off -- ~db.enable = false~ in
+~conf/artanis.conf~ and ~conf/production.conf~ -- because pingwing never asks the
+framework for a connection: ~(pingwing sqlite util)~ owns one, and reads
+~db.name~ only for the file it opens.
+
 ------------------
 
 * Thanks
