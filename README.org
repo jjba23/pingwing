@@ -358,6 +358,13 @@ an old instance is still holding it.  In production pingwing is meant to sit
 behind a reverse proxy that terminates TLS -- the host name and port live in
 ~conf/production.conf~.
 
+~production-server~ applies the migrations it finds pending *before* it stops
+the running server and *before* it starts the new code, because a restart is how
+a deployment picks up new code and new code that writes a column the database
+does not have yet answers ~500~ to every request until somebody remembers that
+~maak migrate~ is a separate step.  A migration that fails leaves the server
+that was already running in place, which is the right thing to be left with.
+
 The queue worker is not a second process to start: ~ENTRY~ starts it before the
 application takes its first request, and cancels it on ~SIGINT~.
 

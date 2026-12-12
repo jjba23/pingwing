@@ -196,7 +196,15 @@ safe -- the migrations already recorded are skipped."
   (time-machine-manifest-shell (list "art" "work")))
 
 (define (production-server)
-  "Target to start the pingwing server with the production configuration."
+  "Target to start the pingwing server with the production configuration.
+
+Pending migrations are applied first, and before the running server is stopped.
+A restart is how a deployment picks up new code, and new code that writes a
+column the database does not have yet answers 500 to every request until
+somebody remembers that `maak migrate' is a separate step.  `migrate' is
+idempotent, and it runs before the stop so that a migration that fails leaves a
+working server in place rather than none."
+  (migrate)
   (kill-server)
   (time-machine-manifest-shell (list "art" "work"
                                      "-c" "conf/production.conf")))
