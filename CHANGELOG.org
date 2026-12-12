@@ -15,6 +15,12 @@ works.
 
 ------------------
 
+* v0.10.1 (2026-12-12)
+
+** Changed
+
+- maak production-server applies pending migrations before it stops the running server, so a restart can no longer ship code that writes a column the database does not have. The bug it fixes: v0.10.0 writes tasks.traceparent, and a deployment that pulled it answered 500 to every POST until the migration was run by hand. A migration that fails now leaves the server that was already serving in place, and the manual says which task migrates.
+
 * v0.10.0 (2026-12-12)
 
 ** Changed
