@@ -15,6 +15,12 @@ works.
 
 ------------------
 
+* v0.10.0 (2026-12-12)
+
+** Changed
+
+- A custom template ships: the mail a caller writes itself. It takes a heading, a body, an optional button with its label, and an optional closing note, and pingwing supplies the family's look, the footer and the MIME assembly, so a kind of mail no template covers no longer needs new code. Every value is escaped where it is written -- a script tag in a body arrives as eight characters -- and heading and body are refused at the edge rather than queued as a blank message. No route, no configuration and no database change: it is a name in template, on the API that already exists.
+
 * v0.9.0 (2026-12-12)
 
 ** Changed
