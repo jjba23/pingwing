@@ -21,6 +21,7 @@
   #:use-module (pingwing templates system-alert)
   #:use-module (pingwing templates lucidplan-new-ticket)
   #:use-module (pingwing templates verify-email)
+  #:use-module (pingwing templates custom)
   #:export (spec))
 
 ;;; ====== password reset ======
@@ -98,6 +99,98 @@
                                   #:expect plain
                                   #:got "joe@x.y")))))
 
+;;; ====== a message the caller writes itself ======
+
+;; The one template whose words come from the client, so the assertions are
+;; about what a client handed in and what a reader is handed back: the text it
+;; sent, in the place it asked for, and -- the promise this template must never
+;; break -- an angle bracket it typed arrives as a character rather than as
+;; markup of its own.
+(define custom-sample
+  (custom-html-template #:heading "Your invoice is ready"
+                        #:body "Invoice 42 is ready: 12.00 EUR."
+                        #:button-label "See the invoice"
+                        #:button-link "https://acme.invalid/invoices/42"
+                        #:note "You have an account with Acme."))
+
+(define custom-suite
+  (let ((html custom-sample)
+        (wrapped (custom-html-template #:heading "Two paragraphs"
+                                       #:body
+                                       "First paragraph
+wrapped over two lines.
+
+Second paragraph."))
+        (asked (custom-html-template #:heading "a <b>heading</b>"
+                                     #:body "<script>alert(1)</script>"))
+        (plain (custom-plain-template #:heading "Your invoice is ready"
+                                      #:body "Invoice 42 is ready: 12.00 EUR."
+                                      #:button-label "See the invoice"
+                                      #:button-link
+                                      "https://acme.invalid/invoices/42"
+                                      #:note "You have an account with Acme.")))
+    (suite "a message the caller writes itself"
+           (test "the heading the client sent is the heading"
+                 (assert-contains #:name "the mail is titled with it"
+                                  #:expect html
+                                  #:got "Your invoice is ready"))
+           (test "the body the client sent is the body"
+                 (assert-contains #:name
+                                  "the words arrive as they were written"
+                                  #:expect html
+                                  #:got "Invoice 42 is ready: 12.00 EUR."))
+           (test "a blank line starts another paragraph"
+                 (assert-contains #:name
+                  "a newline inside a paragraph is the space it stands for"
+                  #:expect wrapped
+                  #:got "First paragraph wrapped over two lines.")
+                 (assert-contains #:name "and a blank line ends it"
+                                  #:expect wrapped
+                                  #:got "Second paragraph."))
+           (test "the button goes where the client pointed it"
+                 (assert-contains #:name "the button wears the client's label"
+                                  #:expect html
+                                  #:got "See the invoice")
+                 (assert-contains #:name "and links to the client's address"
+                                  #:expect html
+                                  #:got "https://acme.invalid/invoices/42"))
+           (test "the closing note is the client's too"
+                 (assert-contains #:name "the note is the client's own words"
+                                  #:expect html
+                                  #:got "You have an account with Acme."))
+           (test "a client's markup arrives as the text it typed"
+                 (assert-contains #:name
+                  "an angle bracket is escaped rather than obeyed"
+                  #:expect asked
+                  #:got "&lt;script&gt;")
+                 (assert-not-matches #:name
+                  "nothing a client sent becomes markup of its own"
+                  #:pattern "<script>"
+                  #:got asked))
+           (test "the style is inline"
+                 (assert-contains #:name
+                  "a mail client that drops stylesheets still sees it"
+                  #:expect html
+                  #:got "style=")
+                 (assert-contains #:name
+                  "the panel the family's mails share is drawn"
+                  #:expect html
+                  #:got "pw-panel"))
+           (test "the plain part carries the same four things"
+                 (assert-contains #:name "the heading is in the plain part"
+                                  #:expect plain
+                                  #:got "Your invoice is ready")
+                 (assert-contains #:name "so is the body"
+                                  #:expect plain
+                                  #:got "Invoice 42 is ready: 12.00 EUR.")
+                 (assert-contains #:name
+                  "so is the link, as text a client can click"
+                  #:expect plain
+                  #:got "https://acme.invalid/invoices/42")
+                 (assert-contains #:name "and the note"
+                                  #:expect plain
+                                  #:got "You have an account with Acme.")))))
+
 ;;; ====== system alert ======
 
 (define system-alert-suite
@@ -159,8 +252,8 @@
 ;; where the fixed 600px panel and the table the message is laid out with are
 ;; sized by rules the styles never asked for.  The doctype is written by
 ;; `mail-document->string', which every template serialises through, and that is
-;; exactly what is asserted here: it is not enough that today's three templates
-;; have it, a fourth has to come through the same door.
+;; exactly what is asserted here: it is not enough that the templates shipping
+;; today have it, a new one has to come through the same door.
 (define (occurrences-in needle haystack)
   "How many times NEEDLE appears in HAYSTACK."
   (let loop
@@ -201,7 +294,12 @@
                               "the confirmation mail is a whole document")
                  (assert-true (string-prefix? (string-append mail-doctype
                                                              "<html") alert)
-                              #:name "the alert is a whole document"))
+                              #:name "the alert is a whole document")
+                 (assert-true (string-prefix? (string-append mail-doctype
+                                                             "<html")
+                                              custom-sample)
+                              #:name
+                              "the mail a client wrote is a whole document"))
            (test "and says it only once"
                  (assert-false (string-contains (substring ticket 1)
                                                 "<!DOCTYPE")
@@ -276,7 +374,11 @@
                  (assert-not-matches #:name
                                      "the alert is not swallowed either"
                                      #:pattern self-closed-non-void
-                                     #:got alert)))))
+                                     #:got alert)
+                 (assert-not-matches #:name
+                  "the mail a client wrote is not swallowed either"
+                  #:pattern self-closed-non-void
+                  #:got custom-sample)))))
 
 ;;; ====== what the dark override can reach ======
 
@@ -376,7 +478,10 @@
                   "the confirmation mail paints only through classes"
                   #:got (painting-without-a-class verify))
                  (assert-empty #:name "the alert paints only through classes"
-                               #:got (painting-without-a-class alert)))
+                               #:got (painting-without-a-class alert))
+                 (assert-empty #:name
+                  "the mail a client wrote paints only through classes"
+                  #:got (painting-without-a-class custom-sample)))
            (test "every class a message wears is a style with a dark reading"
                  (assert-empty #:name
                   "every class of the ticket notice is a named style"
@@ -389,7 +494,10 @@
                   #:got (unstyled-classes verify))
                  (assert-empty #:name
                                "every class of the alert is a named style"
-                               #:got (unstyled-classes alert))))))
+                               #:got (unstyled-classes alert))
+                 (assert-empty #:name
+                  "every class of the mail a client wrote is a named style"
+                  #:got (unstyled-classes custom-sample))))))
 
 ;;; ====== readability, in both readings of the palette ======
 
@@ -612,7 +720,10 @@ the pattern only matches a `color' that ends a word."
                           "the confirmation mail ships only measured text colours"
                           #:got (unmeasured-text-colours verify))
             (assert-empty #:name "the alert ships only measured text colours"
-                          #:got (unmeasured-text-colours alert))))))
+                          #:got (unmeasured-text-colours alert))
+            (assert-empty #:name
+             "the mail a client wrote ships only measured text colours"
+             #:got (unmeasured-text-colours custom-sample))))))
 
 ;;; ====== the look ======
 
@@ -644,6 +755,7 @@ the pattern only matches a `color' that ends a word."
 (define (spec)
   (veritas-run password-reset-suite
                verify-email-suite
+               custom-suite
                system-alert-suite
                new-ticket-suite
                document-suite

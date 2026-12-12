@@ -290,6 +290,8 @@ field so a reading can send all of them but one."
 (define no-recipients-body #f)
 (define no-sender-code #f)
 (define no-sender-body #f)
+(define custom-no-heading-code #f)
+(define custom-no-heading-body #f)
 (define posted-code #f)
 (define posted-body #f)
 (define list-code #f)
@@ -405,6 +407,15 @@ whether it ever did: ten seconds is longer than the worker's five-second rest."
     (lambda (code body)
       (set! no-sender-code code)
       (set! no-sender-body body)))
+  ;; A custom mail is the client's words, so the two without which there would
+  ;; be no mail at all are refused where every other required field is.
+  (call-with-values (lambda ()
+                      (post-task (task-body #:template "custom"
+                                            #:template-vars
+                                            "{\"body\":\"nothing to title it with\"}")))
+    (lambda (code body)
+      (set! custom-no-heading-code code)
+      (set! custom-no-heading-body body)))
   ;; The one task this spec does post: nothing is wrong with it, so it is in the
   ;; queue -- and the queue is where the reading below finds it again.  It is
   ;; posted inside a trace and under a name, so the log can be read for both.
@@ -482,7 +493,19 @@ whether it ever did: ten seconds is longer than the worker's five-second rest."
                (assert-contains #:name
                 "and offers the confirmation one as well"
                 #:expect (message-of unknown-template-body)
-                #:got "verify-email"))
+                #:got "verify-email")
+               (assert-contains #:name
+                "and the one a client writes itself"
+                #:expect (message-of unknown-template-body)
+                #:got "custom"))
+         (test "a custom mail with nothing to say is refused"
+               (assert-equal #:name "a blank custom mail is not queued"
+                             #:expect 400
+                             #:got custom-no-heading-code)
+               (assert-contains #:name
+                "and the answer names the value it wants"
+                #:expect (message-of custom-no-heading-body)
+                #:got "heading"))
          (test "a task with no recipients is refused"
                (assert-equal #:name "an empty recipient list is not a task"
                              #:expect 400

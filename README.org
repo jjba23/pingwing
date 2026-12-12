@@ -158,6 +158,10 @@ tasks), GNU Guix, and ~make~.
   4.5:1 on every surface it is set on, in both.
 - *Templates as Scheme modules*: adding one is a file, a name in a dispatch and
   a name in a list.
+- *A template for what the others do not cover*: ~custom~ sends the caller's
+  own heading, body, button and closing note, styled like the rest of the family
+  and escaped where it is written, so a kind of mail nobody wrote a module for
+  needs no new code at all.
 - *An API that refuses precisely*: a wrong request is answered ~400~ with a
   sentence saying which field is wrong -- never quietly accepted and discovered
   later as a mail that never came.
@@ -636,8 +640,8 @@ The fields are:
 - ~task-type~ -- an enum; only ~send-email~ is implemented.  Anything else is
   refused with the reason.
 - ~template~ -- which message to build.  One of ~password-reset~,
-  ~verify-email~, ~system-alert~, ~lucidplan-new-ticket~.  See
-  [[#templates][Templates]].
+  ~verify-email~, ~system-alert~, ~lucidplan-new-ticket~, or ~custom~, which
+  sends the caller's own words.  See [[#templates][Templates]].
 - ~template-vars~ -- a JSON object of the values the template is filled with;
   which keys each template reads is in [[#templates][Templates]].  A key a template does not
   know is ignored, and a key a template wants but did not get is simply left
@@ -706,8 +710,19 @@ There is no HTTP route that reads or changes a single task: the queue is
 inspected through ~GET /api/v1/tasks~ and ~sqlite3~, and everything else about it
 is the worker's business.
 
-*** TODO: user-specified template in HTTP request (send Scheme code over the wire) (unimplemented)
-*** TODO: ~send-slack~ as a task-type (unimplemented)
+*** What a task is not
+
+Three things a task deliberately is not:
+
+- *a template carried in the request*: ~template~ names one of the modules that
+  ship, or ~custom~, whose words the caller writes.  What a caller sends is
+  values, and the markup stays pingwing's -- a ~<script>~ in a custom body
+  arrives as the eight characters (see [[#template-custom][~custom~]]);
+- *a Scheme expression*: nothing a caller sends is ~read~ or ~eval~'d.  An
+  endpoint that ran the caller's code would be a shell with a REST front door;
+- *a notification channel other than mail*: ~task-type~ is ~send-email~ and
+  nothing else, so a Slack or webhook sink is a task type to add beside it
+  rather than a shape this one grew.
 
 ------------------
 
@@ -727,9 +742,9 @@ Adding one is three steps:
    accepts it;
 3. post a task naming it.
 
-** The four that ship
+** The five that ship
 :PROPERTIES:
-:CUSTOM_ID: the-four-that-ship
+:CUSTOM_ID: the-five-that-ship
 :END:
 
 *** ~password-reset~
@@ -778,6 +793,53 @@ optional, and a missing one is left out rather than shown blank.
 To send one from lucidplan, post exactly the payload in [[#post-api-v1-tasks][~POST /api/v1/tasks~]]: the
 template renders the title, the ticket number (as ~#12~), the project, and the
 ticket's own link, and says plainly that reading it asks no action.
+
+*** ~custom~
+:PROPERTIES:
+:CUSTOM_ID: template-custom
+:END:
+
+Sends the caller's own words -- the one template that knows nothing about what
+it carries, and the answer for a mail none of the other four describes.
+Variables: ~heading~ and ~body~, the two without which the API refuses the task
+rather than queueing a blank mail; ~note~, the small print under the rule; and
+~button-label~ with ~button-link~, which together add the family's button and
+the "copy and paste this link" hint under it.  A button with only one of its two
+values is left out rather than drawn half-complete.
+
+Everything else is the task's, exactly as for any other template -- the sender,
+the subject, the recipients and the id in the subject:
+
+#+begin_src sh
+curl -u joe:secret \
+     -H "Content-Type: application/json" \
+     -d '{
+         "task-type": "send-email",
+         "template": "custom",
+         "template-vars": {
+           "heading": "Your backup finished",
+           "body": "The nightly backup finished at 03:12: 412 files, 1.2 GiB.\n\nThe next one runs tonight at 03:00.",
+           "button-label": "See the report",
+           "button-link": "https://backup.example.org/reports/7",
+           "note": "You receive this because backups are reported to you."
+         },
+         "sender-address": "noreply@mail.example.org",
+         "subject": "Backup finished",
+         "recipients": [{"name": "John Doe", "address": "john.doe@example.org"}]
+       }' \
+     'http://localhost:50077/api/v1/tasks'
+#+end_src
+
+The body is prose: a newline inside a paragraph is read as the space it stood
+for, and a blank line starts the next paragraph.
+
+*What it does not take is markup.*  Every value is text, escaped where it is
+written, so a ~<script>~ in a body arrives as the eight characters and no
+element at all.  The words are the caller's and the markup stays pingwing's,
+because an endpoint that rendered a caller's HTML would be a rendering surface
+with a mail server behind it.  A kind of mail these five cannot express is a
+template of a few lines -- a file, a name in the dispatch, a name in the list
+(see above) -- and not a hole in the escaping.
 
 ** How a message is built, and why it looks the way it does
 :PROPERTIES:
@@ -872,7 +934,7 @@ rather than bolted on by the assembler that wraps the part in MIME.  That matter
 more than it looks.  A client told nothing reads a message as legacy HTML --
 quirks mode -- where the widths, the line box and the table sizing a mail is laid
 out with are not the ones its styles ask for; and because every template
-serialises through that one function, a fourth template cannot forget the
+serialises through that one function, a new template cannot forget the
 doctype, while the assembler cannot add a second one.  The end of that chain is
 checked too: ~test/veritas/unit/templates-spec.scm~ builds a message out of a
 template and asserts that it opens the HTML part with the doctype exactly once.
@@ -1154,7 +1216,8 @@ maak build-manual    # render this README to HTML
     built from, including the one table of styles the light inline styles and the
     head's dark override are both read out of;
   - =templates/= -- one module per message, and the only place a mail's words
-    live;
+    live -- except =custom.scm=, which is the door a caller's own words come
+    through;
 - ~resources/migrations/sqlite/~ -- the schema, oldest first, applied by
   ~maak migrate~;
 - ~test/veritas/unit/~, ~test/veritas/integration/~ and ~test/veritas/benchmark/~
@@ -1192,8 +1255,9 @@ they are:
   it opens), the reach of the dark override (nothing paints without a class that
   names a style), the contrast floor every colour has to clear in both readings,
   and the completeness of that last check (a colour a message ships has to be a
-  colour the floor was applied to).  Each of those is asserted over all three
-  templates, so a new template is covered the day it is added.
+  colour the floor was applied to).  Each of those is asserted over every
+  template -- the caller-written ~custom~ among them -- so a new template is
+  covered the day it is added.
 - ~test/veritas/integration/~ holds the specs the second half runs: what a caller
   meets over HTTP, rather than a module called in process.  ~api-spec.scm~ copies
   the tree a server needs into the temporary directory, writes the ~env.scm~ a

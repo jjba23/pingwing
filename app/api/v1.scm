@@ -23,7 +23,20 @@
         (pingwing sqlite task))
 
 (define known-templates
-  '(password-reset verify-email system-alert lucidplan-new-ticket))
+  '(password-reset verify-email system-alert lucidplan-new-ticket custom))
+
+;; A custom mail is the caller's own words, so the two values without which
+;; there would be no mail at all are refused here, with the value named, as
+;; every other required field is -- rather than queued and discovered as a blank
+;; message in somebody's inbox.
+(define (custom-missing-var template-vars)
+  "The first value a custom mail cannot be written without, or #f."
+  (find (lambda (key)
+          (let ((v (and (list? template-vars)
+                        (assoc-ref template-vars key))))
+            (or (not (string? v))
+                (string-null? v))))
+        '("heading" "body")))
 
 (define (non-empty-collection? x)
   "Whether X is a list or vector with at least one element."
@@ -119,6 +132,14 @@
                      ((not (list? template-vars))
                       (bad-request rc
                        "template-vars must be a JSON object of the template's variables"))
+                     ((and (equal? template "custom")
+                           (custom-missing-var template-vars))
+                      =>
+                      (lambda (missing)
+                        (bad-request rc
+                                     (format #f
+                                      "the custom template needs ~a in template-vars: the mail is the caller's words, and pingwing will not send one without it"
+                                      missing))))
                      ((not (field b "sender-address"))
                       (bad-request rc "sender-address is required"))
                      ((not (field b "subject"))

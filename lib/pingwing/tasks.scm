@@ -62,6 +62,7 @@
   #:use-module (pingwing templates verify-email)
   #:use-module (pingwing templates system-alert)
   #:use-module (pingwing templates lucidplan-new-ticket)
+  #:use-module (pingwing templates custom)
   #:use-module (ice-9 pretty-print)
   #:use-module (rnrs bytevectors)
   #:use-module (rnrs io ports)
@@ -234,6 +235,17 @@ task's id alone rather than by a trace that was never there."
                                                                   (template-var
                                                                    v
                                                                    "ticket-url")))
+      ;; The caller's own words: the heading, the body, and whatever it chose to
+      ;; put beside them (see `(pingwing templates custom)').
+      ('custom (custom-plain-template #:heading (template-var v "heading")
+                                      #:body (template-var v "body")
+                                      #:button-label (template-var
+                                                      v
+                                                      "button-label")
+                                      #:button-link (template-var
+                                                     v
+                                                     "button-link")
+                                      #:note (template-var v "note")))
       (_ #f))))
 
 (define* (html-body-from-task #:key task)
@@ -302,10 +314,21 @@ task's id alone rather than by a trace that was never there."
                                                                  #:ticket-url (template-var
                                                                                v
                                                                                "ticket-url")))
+      ;; The HTML reading of the same words; the two travel together so a caller
+      ;; cannot get one part of a mail without the other.
+      ('custom (custom-html-template #:heading (template-var v "heading")
+                                     #:body (template-var v "body")
+                                     #:button-label (template-var
+                                                     v
+                                                     "button-label")
+                                     #:button-link (template-var
+                                                    v
+                                                    "button-link")
+                                     #:note (template-var v "note")))
       (_ #f))))
 
 (define (known-templates)
-  '(password-reset verify-email system-alert lucidplan-new-ticket))
+  '(password-reset verify-email system-alert lucidplan-new-ticket custom))
 
 ;;; --------------------------------------------------------------- sending
 

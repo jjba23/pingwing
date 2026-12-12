@@ -177,6 +177,16 @@ number of workers that were in flight at once."
   `((template . "verify-email")
     (template-vars unquote verify-vars)))
 
+;; A custom task carries nothing but what its caller wrote, which is the whole
+;; point of the template: pingwing contributes the look and the footer, and the
+;; client contributes every word above them.
+(define custom-vars
+  "{\"heading\":\"Backup finished\",\"body\":\"The nightly backup finished at 03:12.\",\"button-label\":\"See the report\",\"button-link\":\"https://acme.invalid/backups/1\"}")
+
+(define custom-task
+  `((template . "custom")
+    (template-vars unquote custom-vars)))
+
 (define reset-body
   (body-from-task #:task reset-task))
 
@@ -211,6 +221,21 @@ number of workers that were in flight at once."
                 "and the HTML body carries it too"
                 #:expect (html-body-from-task #:task verify-task)
                 #:got "https://acme.invalid/verify/abc"))
+         (test "a custom task is rendered from what its caller wrote"
+               (assert-contains #:name
+                "the body the caller sent reaches the plain part"
+                #:expect (body-from-task #:task custom-task)
+                #:got "The nightly backup finished at 03:12.")
+               (assert-contains #:name
+                "and the HTML body carries it too"
+                #:expect (html-body-from-task #:task custom-task)
+                #:got "The nightly backup finished at 03:12.")
+               (assert-contains #:name "and the heading the caller chose"
+                #:expect (html-body-from-task #:task custom-task)
+                #:got "Backup finished")
+               (assert-contains #:name "and the button it pointed somewhere"
+                #:expect (html-body-from-task #:task custom-task)
+                #:got "https://acme.invalid/backups/1"))
          (test "a template pingwing does not know answers with nothing"
                (assert-false (body-from-task #:task unknown-task)
                              #:name
