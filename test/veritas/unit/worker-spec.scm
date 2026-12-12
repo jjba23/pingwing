@@ -170,6 +170,13 @@ number of workers that were in flight at once."
   '((template . "a-template-from-the-future")
     (template-vars . "{}")))
 
+(define verify-vars
+  "{\"system-name\":\"Acme\",\"username\":\"joe\",\"user\":\"joe@x.y\",\"verify-link\":\"https://acme.invalid/verify/abc\"}")
+
+(define verify-task
+  `((template . "verify-email")
+    (template-vars unquote verify-vars)))
+
 (define reset-body
   (body-from-task #:task reset-task))
 
@@ -195,6 +202,15 @@ number of workers that were in flight at once."
                 "the HTML body carries the link too"
                 #:expect reset-html
                 #:got "https://acme.invalid/reset/abc"))
+         (test "a confirmation task is rendered from its own variables"
+               (assert-contains #:name
+                "the confirmation link a caller sent reaches the body"
+                #:expect (body-from-task #:task verify-task)
+                #:got "https://acme.invalid/verify/abc")
+               (assert-contains #:name
+                "and the HTML body carries it too"
+                #:expect (html-body-from-task #:task verify-task)
+                #:got "https://acme.invalid/verify/abc"))
          (test "a template pingwing does not know answers with nothing"
                (assert-false (body-from-task #:task unknown-task)
                              #:name

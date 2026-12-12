@@ -636,7 +636,8 @@ The fields are:
 - ~task-type~ -- an enum; only ~send-email~ is implemented.  Anything else is
   refused with the reason.
 - ~template~ -- which message to build.  One of ~password-reset~,
-  ~system-alert~, ~lucidplan-new-ticket~.  See [[#templates][Templates]].
+  ~verify-email~, ~system-alert~, ~lucidplan-new-ticket~.  See
+  [[#templates][Templates]].
 - ~template-vars~ -- a JSON object of the values the template is filled with;
   which keys each template reads is in [[#templates][Templates]].  A key a template does not
   know is ignored, and a key a template wants but did not get is simply left
@@ -726,9 +727,9 @@ Adding one is three steps:
    accepts it;
 3. post a task naming it.
 
-** The three that ship
+** The four that ship
 :PROPERTIES:
-:CUSTOM_ID: the-three-that-ship
+:CUSTOM_ID: the-four-that-ship
 :END:
 
 *** ~password-reset~
@@ -738,6 +739,21 @@ Adding one is three steps:
 
 Tells a user their account's password can be reset.  Variables: ~system-name~,
 ~user~, ~reset-link~.
+
+*** ~verify-email~
+:PROPERTIES:
+:CUSTOM_ID: template-verify-email
+:END:
+
+Tells someone the link that confirms an address.  Variables: ~system-name~,
+~username~, ~user~ (the address being confirmed), ~verify-link~.
+
+The link is the whole proof: the message is sent to the address, so opening it
+says the person who reads that mailbox asked for the account.  Nothing more is
+promised -- what a confirmed address then grants is the instance's own affair,
+and the words of the template do not guess at it.  ~username~ and ~user~ are
+optional and a missing one is left out rather than shown blank, since an
+instance may ask to confirm an address before a name has been chosen.
 
 *** ~system-alert~
 :PROPERTIES:

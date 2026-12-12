@@ -59,6 +59,7 @@
   #:use-module (pingwing mail)
   #:use-module (pingwing base64)
   #:use-module (pingwing templates password-reset)
+  #:use-module (pingwing templates verify-email)
   #:use-module (pingwing templates system-alert)
   #:use-module (pingwing templates lucidplan-new-ticket)
   #:use-module (ice-9 pretty-print)
@@ -171,6 +172,16 @@ task's id alone rather than by a trace that was never there."
                                                       #:reset-link (template-var
                                                                     v
                                                                     "reset-link")))
+      ('verify-email (verify-email-plain-template #:system-name (template-var
+                                                                 v
+                                                                 "system-name")
+                                                   #:username (template-var v
+                                                            "username")
+                                                   #:user (template-var v
+                                                           "user")
+                                                   #:verify-link (template-var
+                                                                  v
+                                                                  "verify-link")))
       ('system-alert (system-alert-plain-template #:system-name (template-var
                                                                  v
                                                                  "system-name")
@@ -236,6 +247,13 @@ task's id alone rather than by a trace that was never there."
                                                      #:reset-link (template-var
                                                                    v
                                                                    "reset-link")))
+      ('verify-email (verify-email-html-template #:system-name (template-var v
+                                                               "system-name")
+                                                 #:username (template-var v
+                                                          "username")
+                                                 #:user (template-var v "user")
+                                                 #:verify-link (template-var v
+                                                                "verify-link")))
       ('system-alert (system-alert-html-template #:system-name (template-var v
                                                                 "system-name")
                                                  #:alert-value (template-var v
@@ -287,7 +305,7 @@ task's id alone rather than by a trace that was never there."
       (_ #f))))
 
 (define (known-templates)
-  '(password-reset system-alert lucidplan-new-ticket))
+  '(password-reset verify-email system-alert lucidplan-new-ticket))
 
 ;;; --------------------------------------------------------------- sending
 

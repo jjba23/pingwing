@@ -23,7 +23,7 @@
         (pingwing sqlite task))
 
 (define known-templates
-  '(password-reset system-alert lucidplan-new-ticket))
+  '(password-reset verify-email system-alert lucidplan-new-ticket))
 
 (define (non-empty-collection? x)
   "Whether X is a list or vector with at least one element."

@@ -478,7 +478,11 @@ whether it ever did: ten seconds is longer than the worker's five-second rest."
                (assert-contains #:name
                 "the answer names the templates a caller may use"
                 #:expect (message-of unknown-template-body)
-                #:got "password-reset"))
+                #:got "password-reset")
+               (assert-contains #:name
+                "and offers the confirmation one as well"
+                #:expect (message-of unknown-template-body)
+                #:got "verify-email"))
          (test "a task with no recipients is refused"
                (assert-equal #:name "an empty recipient list is not a task"
                              #:expect 400

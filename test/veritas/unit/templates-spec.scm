@@ -20,6 +20,7 @@
   #:use-module (pingwing templates password-reset)
   #:use-module (pingwing templates system-alert)
   #:use-module (pingwing templates lucidplan-new-ticket)
+  #:use-module (pingwing templates verify-email)
   #:export (spec))
 
 ;;; ====== password reset ======
@@ -48,6 +49,54 @@
                   "the panel the family's mails share is drawn"
                   #:expect html
                   #:got "pw-panel")))))
+
+;;; ====== verify email ======
+
+(define verify-email-suite
+  (let ((html (verify-email-html-template #:system-name "WikiMusic"
+                                          #:username "joe"
+                                          #:user "joe@x.y"
+                                          #:verify-link "https://x/verify"))
+        (plain (verify-email-plain-template #:system-name "WikiMusic"
+                                            #:username "joe"
+                                            #:user "joe@x.y"
+                                            #:verify-link "https://x/verify")))
+    (suite "verify email template"
+           (test "the address is named"
+                 (assert-contains #:name
+                                  "the reader is told which address to confirm"
+                                  #:expect html
+                                  #:got "joe@x.y"))
+           (test "the name that signed up is used"
+                 (assert-contains #:name "the mail greets the person by name"
+                                  #:expect html
+                                  #:got "joe"))
+           (test "the link is present"
+                 (assert-contains #:name "the confirmation link is in the mail"
+                                  #:expect html
+                                  #:got "https://x/verify"))
+           (test "the mail asks for the thing the link does"
+                 (assert-contains #:name
+                                  "confirming the address is what it asks for"
+                                  #:expect html
+                                  #:got "Confirm your email address"))
+           (test "the style is inline"
+                 (assert-contains #:name
+                  "a mail client that drops stylesheets still sees it"
+                  #:expect html
+                  #:got "style="))
+           (test "the frosted panel is there"
+                 (assert-contains #:name
+                  "the panel the family's mails share is drawn"
+                  #:expect html
+                  #:got "pw-panel"))
+           (test "the plain part says the same thing"
+                 (assert-contains #:name "the plain part carries the link"
+                                  #:expect plain
+                                  #:got "https://x/verify")
+                 (assert-contains #:name "the plain part names the address"
+                                  #:expect plain
+                                  #:got "joe@x.y")))))
 
 ;;; ====== system alert ======
 
@@ -132,6 +181,10 @@
         (reset (password-reset-html-template #:system-name "WikiMusic"
                                              #:user "joe@x.y"
                                              #:reset-link "https://x/y"))
+        (verify (verify-email-html-template #:system-name "WikiMusic"
+                                            #:username "joe"
+                                            #:user "joe@x.y"
+                                            #:verify-link "https://x/verify"))
         (alert (system-alert-html-template #:system-name "X"
                                            #:alert-value "disk full")))
     (suite "the document a mail client is handed"
@@ -142,6 +195,10 @@
                  (assert-true (string-prefix? (string-append mail-doctype
                                                              "<html") reset)
                               #:name "the reset mail is a whole document")
+                 (assert-true (string-prefix? (string-append mail-doctype
+                                                             "<html") verify)
+                              #:name
+                              "the confirmation mail is a whole document")
                  (assert-true (string-prefix? (string-append mail-doctype
                                                              "<html") alert)
                               #:name "the alert is a whole document"))
@@ -196,6 +253,10 @@
         (reset (password-reset-html-template #:system-name "WikiMusic"
                                              #:user "joe@x.y"
                                              #:reset-link "https://x/y"))
+        (verify (verify-email-html-template #:system-name "WikiMusic"
+                                            #:username "joe"
+                                            #:user "joe@x.y"
+                                            #:verify-link "https://x/verify"))
         (alert (system-alert-html-template #:system-name "X"
                                            #:alert-value "disk full")))
     (suite "the markup a mail client is handed"
@@ -208,6 +269,10 @@
                   "the reset mail is not swallowed by its own rule"
                   #:pattern self-closed-non-void
                   #:got reset)
+                 (assert-not-matches #:name
+                  "the confirmation mail is not swallowed by its own rule"
+                  #:pattern self-closed-non-void
+                  #:got verify)
                  (assert-not-matches #:name
                                      "the alert is not swallowed either"
                                      #:pattern self-closed-non-void
@@ -293,6 +358,10 @@
         (reset (password-reset-html-template #:system-name "WikiMusic"
                                              #:user "joe@x.y"
                                              #:reset-link "https://x/y"))
+        (verify (verify-email-html-template #:system-name "WikiMusic"
+                                            #:username "joe"
+                                            #:user "joe@x.y"
+                                            #:verify-link "https://x/verify"))
         (alert (system-alert-html-template #:system-name "X"
                                            #:alert-value "disk full")))
     (suite "what the dark override can reach"
@@ -303,6 +372,9 @@
                  (assert-empty #:name
                                "the reset mail paints only through classes"
                                #:got (painting-without-a-class reset))
+                 (assert-empty #:name
+                  "the confirmation mail paints only through classes"
+                  #:got (painting-without-a-class verify))
                  (assert-empty #:name "the alert paints only through classes"
                                #:got (painting-without-a-class alert)))
            (test "every class a message wears is a style with a dark reading"
@@ -312,6 +384,9 @@
                  (assert-empty #:name
                   "every class of the reset mail is a named style"
                   #:got (unstyled-classes reset))
+                 (assert-empty #:name
+                  "every class of the confirmation mail is a named style"
+                  #:got (unstyled-classes verify))
                  (assert-empty #:name
                                "every class of the alert is a named style"
                                #:got (unstyled-classes alert))))))
@@ -500,6 +575,10 @@ the pattern only matches a `color' that ends a word."
         (reset (password-reset-html-template #:system-name "WikiMusic"
                                              #:user "joe@x.y"
                                              #:reset-link "https://x/y"))
+        (verify (verify-email-html-template #:system-name "WikiMusic"
+                                            #:username "joe"
+                                            #:user "joe@x.y"
+                                            #:verify-link "https://x/verify"))
         (alert (system-alert-html-template #:system-name "X"
                                            #:alert-value "disk full")))
     (suite "readability, in both readings of the palette"
@@ -529,6 +608,9 @@ the pattern only matches a `color' that ends a word."
             (assert-empty #:name
                           "the reset mail ships only measured text colours"
                           #:got (unmeasured-text-colours reset))
+            (assert-empty #:name
+                          "the confirmation mail ships only measured text colours"
+                          #:got (unmeasured-text-colours verify))
             (assert-empty #:name "the alert ships only measured text colours"
                           #:got (unmeasured-text-colours alert))))))
 
@@ -561,6 +643,7 @@ the pattern only matches a `color' that ends a word."
                   #:got "backdrop-filter")))))
 (define (spec)
   (veritas-run password-reset-suite
+               verify-email-suite
                system-alert-suite
                new-ticket-suite
                document-suite
