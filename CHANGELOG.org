@@ -15,6 +15,12 @@ works.
 
 ------------------
 
+* v0.9.0 (2026-12-12)
+
+** Changed
+
+- A verify-email template ships: the mail that confirms an address, with the link that proves it in the plain part, in the HTML part and on the button. It is a template like the rest -- one name in template, its values in template-vars -- so nothing in the shape of the API, the database or the configuration changed, and a deployment that never posts one is unaffected. username and user are optional, because an address may be confirmed before a name has been chosen.
+
 * v0.8.1 (2026-12-11)
 
 ** Changed
