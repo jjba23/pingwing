@@ -15,6 +15,12 @@ works.
 
 ------------------
 
+* v0.11.0 (2026-12-17)
+
+** Changed
+
+- PingWing is published as a self-contained container image on GitHub Packages (ghcr.io/jjba23/pingwing): the Containerfile builds the checkout, GNU Artanis and the Guile libraries channels.scm pins on Alpine Linux; what a deployment owns stays in /etc/pingwing (env.scm and pingwing.db); /app/serve applies pending migrations and runs the server, with migrate and init-db subcommands; compose.yaml runs the image on the host's loopback port; maak gains container-build, container-run and container-push; and .github/workflows/container.yml builds every push to trunk and publishes a v* tag as the version and latest.
+
 * v0.10.1 (2026-12-12)
 
 ** Changed
