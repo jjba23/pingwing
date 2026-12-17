@@ -1,0 +1,50 @@
+#!/bin/sh
+# pingwing's container entry point, its database and its migrations.
+#
+# The checkout is in /app and what a deployment owns is mounted at
+# /etc/pingwing: `env.scm' and `pingwing.db', each linked into /app where the
+# server looks for it.  `serve' (the default) applies pending migrations -- as
+# `maak production-server' does -- and starts the server with
+# conf/production.conf; `migrate` applies the SQL migrations of this checkout
+# to that database with the image's own mutastructura, and `init-db` makes a
+# new database (deleting the one that is there first, the way `maak init-db'
+# does) and applies them to it.
+set -eu
+
+cd /app
+
+database=/etc/pingwing/pingwing.db
+
+migrate() {
+  mutastructura \
+    --database sqlite3 \
+    --connection "$database" \
+    --migrations resources/migrations/sqlite "$@"
+}
+
+command="${1:-serve}"
+if [ "$#" -gt 0 ]; then
+  shift
+fi
+
+case "$command" in
+  serve)
+    # `maak production-server' applies pending migrations before the new code
+    # answers a request: new code that writes a column the database does not
+    # have yet is a 500 on every page that reads it.
+    migrate
+    exec art work -c conf/production.conf "$@"
+    ;;
+  migrate)
+    migrate "$@"
+    ;;
+  init-db)
+    rm -f "$database" "$database-shm" "$database-wal"
+    sqlite3 "$database" 'PRAGMA journal_mode=WAL;'
+    migrate "$@"
+    ;;
+  *)
+    echo "usage: serve [art work arguments] | migrate | init-db" >&2
+    exit 1
+    ;;
+esac

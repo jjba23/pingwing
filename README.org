@@ -253,6 +253,11 @@ one of the projects is a fix made against all of them.  GNU Artanis is the one
 package still defined in the manifest, because it runs from the tip of
 upstream's master branch, which no channel carries.
 
+Or a container engine and nothing else: the image the project publishes carries
+the checkout, Artanis and every Guile library pingwing is written with, so a
+host with Podman (or Docker) runs a release without Guix at all.  See
+[[#running-it-in-a-container][Running it in a container]].
+
 *Not on Guix?*  Read ~manifest.scm~ as the list of exactly what you need, and
 install those packages with your own package manager.  The manifest is the
 honest answer to "what does this need", and it is what a non-Guix setup should
@@ -280,6 +285,9 @@ above.  ~maak --list~ names them all; the ones you will reach for most:
 | =maak build-manual=        | Render this document to ~README.html=                                     |
 | =maak repl=                | A Guile REPL in the project's environment, with its load paths            |
 | =maak import-production-env= | Copy the production ~env.scm= here over SSH (for looking at a live deployment) |
+| =maak container-build=     | Build the self-contained container image (~localhost/pingwing~)           |
+| =maak container-run=       | Run the image in the foreground, with a state directory mounted            |
+| =maak container-push=      | Tag and push the image to GitHub Packages (~ghcr.io/jjba23/pingwing~)     |
 
 ------------------
 
@@ -468,6 +476,85 @@ is cancelled on ~SIGINT~.  A ~systemd~ unit (or a Guix [[https://www.gnu.org/sof
 all that is needed.  Reserve enough of a shutdown grace period for the worker to
 finish a sweep; on restart, anything it did not finish is requeued by the
 stale-task sweep.
+
+** Running it in a container
+:PROPERTIES:
+:CUSTOM_ID: running-it-in-a-container
+:END:
+
+PingWing is a self-contained container image as well as a checkout: the
+checkout, GNU Artanis and every Guile library the project pins, on Alpine
+Linux.  Nothing in the image comes from a Guix store, so neither building nor
+running it needs Guix -- Podman (or Docker) is enough.  Every release is
+published to GitHub Packages from its tag:
+
+#+begin_src sh
+podman pull ghcr.io/jjba23/pingwing:latest
+#+end_src
+
+The image is built from ~Containerfile~, which ~maak container-build~ builds
+for the checkout as ~localhost/pingwing:<version>~ and
+~localhost/pingwing:latest~; ~maak container-run~ runs it in the foreground,
+~maak container-push~ publishes it, and ~.github/workflows/container.yml~
+builds it on every push to =trunk= and publishes a =v*= tag to
+~ghcr.io/jjba23/pingwing~ as the version and ~latest~.  Each library is
+fetched from the release ~channels.scm~ pins and verified by its SHA-256 in
+that file, and GNU Artanis is built from the commit the project pins, with the
+change ~manifest.scm~ makes to its Guix package: the SQLite file is
+=<name>.db= in the working directory rather than under ~prv/~.
+
+*** The state directory
+:PROPERTIES:
+:CUSTOM_ID: the-state-directory
+:END:
+
+What a deployment owns is not in the image.  It is one directory mounted at
+~/etc/pingwing~, whose contents the image links into ~/app~, where the server
+looks for them:
+
+| File                          | What it is                                                              |
+|-------------------------------+-------------------------------------------------------------------------|
+| =/etc/pingwing/env.scm=       | the SMTP account and settings ~ENTRY~ reads at startup, see [[#configuring-a-deployment-env-scm][Configuring a deployment]] |
+| =/etc/pingwing/pingwing.db=   | the queue, the messages and their delivery history                     |
+
+The entry point ~/app/serve~ applies pending migrations and starts the server
+with ~conf/production.conf~, which listens on 127.0.0.1:50077 -- the host's
+loopback, where a reverse proxy in front of it connects -- so the container
+shares the host's network rather than publishing a port.  ~compose.yaml~ in the
+repository is that stack on one machine:
+
+#+begin_src sh
+PINGWING_STATE=/srv/pingwing podman compose up -d
+#+end_src
+
+A new release is ~maak container-build~ in the new checkout and then
+~podman compose up -d~, which replaces the container because the image under
+the tag changed.  A machine that runs the published image names
+~ghcr.io/jjba23/pingwing:latest~ in its ~compose.yaml~ instead of the local
+tag, and ~podman compose up -d~ pulls it.  Compose itself is a provider Podman
+calls out to, so the machine needs one (~podman-compose~ or ~docker-compose~)
+for ~podman compose~ to run.
+
+*** The database and its migrations
+:PROPERTIES:
+:CUSTOM_ID: the-database-and-its-migrations
+:END:
+
+The image carries [[https://github.com/jjba23/mutastructura][mutastructura]], which is what applies the SQL migrations of
+~resources/migrations/sqlite/~, so a deployment neither needs a Guix checkout
+nor a database tool of its own.  ~serve~ applies pending migrations before the
+server starts, the same order ~maak production-server~ uses; the subcommands
+are there for doing it by hand:
+
+#+begin_src sh
+# bring the database up to what this image expects
+podman run --rm -v /srv/pingwing:/etc/pingwing \
+  localhost/pingwing:latest migrate
+
+# a new database, deleting the one that is there first, as `maak init-db' does
+podman run --rm -v /srv/pingwing:/etc/pingwing \
+  localhost/pingwing:latest init-db
+#+end_src
 
 ** The server's log
 :PROPERTIES:
@@ -1310,7 +1397,9 @@ workflow rather than carrying the steps in this repository.  The job runs
 ~maak-test~ and then ~pull-and-restart~ on the ~pingwing-daemon~, so what is
 merged is what is running, and a change that breaks the suite stops there.  Run
 ~maak test~ before you push: the suite is the project's own gate, and it is one
-command.
+command.  =.github/workflows/container.yml= builds the container image on every
+push to =trunk=, and publishes a =v*= tag to GitHub Packages, as described in
+[[#running-it-in-a-container][Running it in a container]].
 
 ------------------
 

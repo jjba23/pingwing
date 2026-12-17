@@ -1,0 +1,49 @@
+artanis: read a result set the way guile-dbi 3 delivers it
+
+`(artanis db)' reads a result set by asking the driver, after each
+`dbi-get_row', what it just did, and it knows two answers: "row fetched" and
+"row end".  Anything else is a failed read and the whole query throws -- which
+is a 500 on every page that reads the database.
+
+guile-dbi 3's SQLite driver works differently, in three ways that matter to
+that loop:
+
+  - `dbi-query' caches the first row of a SELECT and sets the status to
+    "query ok"; the following `dbi-get_row' returns that cached row without
+    touching the status;
+  - subsequent rows are returned by `dbi-get_row' with the status left at
+    "query ok" as well, and only the end of the result sets "row end";
+  - a SELECT that matched nothing leaves no statement behind, so the first
+    `dbi-get_row' answers "missing stmt".
+
+The vocabulary of guile-dbi 2.x, "row fetched", is never produced on this
+path at all (2.x also never answered "missing stmt" for an empty result).
+`DB-get-all-rows' and `DB-get-n-rows' therefore threw on their first call
+under 3.x -- on a result with rows with "query ok", on an empty one with
+"missing stmt".
+
+Guix carries guile-dbi 2.1.8, so `manifest.scm' never needed this; the
+container image builds 3.3.0, which is why the image patches it in.
+
+--- a/artanis/db.scm
++++ b/artanis/db.scm
+@@ -472,7 +472,7 @@
+         (match reason
+-          ("row end"
++          ((or "row end" "missing stmt")
+            (reverse! result))
+-          ("row fetched"
++          ((or "row fetched" "symbol loaded" "query ok")
+            (lp (dbi-get_row (<connection>-conn conn)) (cons next result)))
+           (else
+            (throw 'artanis-err 500 DB-get-all-rows
+@@ -502,7 +502,7 @@
+         (match reason
+-          ("row end"
++          ((or "row end" "missing stmt")
+            (reverse! result))
+-          ("row fetched"
++          ((or "row fetched" "symbol loaded" "query ok")
+            (if (>= cnt n)
+                (reverse! result)
+                (lp (dbi-get_row (<connection>-conn conn))

@@ -1,0 +1,43 @@
+# What the image's build context leaves out.  The checkout that lands in /app
+# is what a server serves: the sources, the templates, the stylesheets and
+# scripts a browser reads, the translations and the migrations.  What is not
+# that -- the tests, the diagrams, the manual's rendering and the task runner
+# -- is a developer's or a release's, not a server's.
+
+.git
+.gitignore
+.dockerignore
+.github
+.envrc
+.gitattributes
+
+# A deployment's own files are the mount at /etc/pingwing, never the image: a
+# key or a database in the build context would be baked in beside the
+# checkout's own links.
+env.scm
+*.db
+*.db-shm
+*.db-wal
+
+# Build products and development trees.
+tmp
+doc
+docs
+test
+reports
+badges
+resources/diagrams
+README.org
+README.html
+CHANGELOG.org
+AGENTS.md
+AI_POLICY.md
+VISION.md
+maak.scm
+manifest.scm
+channels.scm
+*.log
+
+# The Containerfile and its siblings are not something a running server reads.
+Containerfile
+compose.yaml
