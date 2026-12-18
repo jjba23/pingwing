@@ -351,6 +351,18 @@ migrations has this database seen?" is a second answer that can disagree with
 the first.  SQLite is left in WAL mode, which is what makes the concurrent reads
 and the worker's writes play nicely.
 
+A ledger written by mutastructura 0.8 holds one row of its own -- its init
+script, ~mutastructura-init.sql~, which 0.9 applies itself and no longer ships
+-- and that row's name sorts above every migration this project adds, so without
+~--out-of-order~ mutastructura reads each new migration as older than what the
+database has and holds it back for ever.  Both ~maak migrate~ and the image's
+~serve~ therefore pass the flag; the row is forgotten by
+~2026-12-07_18:00:00_forget_the_stale_mutastructura_init_ledger_row.sql~, and
+~2026-12-07_19:00:00_realign_relicensed_migration_checksums.sql~ realigns the
+checksums of the three migrations whose headers the move to MIT rewrote.  After
+those two the ledger and the files agree, and ~mutastructura validate~ (with the
+~--migrations~ directory and the database) exits 0.
+
 ** Starting the server
 :PROPERTIES:
 :CUSTOM_ID: starting-the-server

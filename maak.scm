@@ -151,11 +151,22 @@ from the modules' commentaries by `maak docs'."
 Mutastructura does the work: it keeps its own ledger of which migration has
 run, applies the rest oldest first, and runs each one in a transaction, so a
 migration that fails leaves the database as it was.  Running this again is
-safe -- the migrations already recorded are skipped."
+safe -- the migrations already recorded are skipped.
+
+`--out-of-order' is asked for because a ledger written by mutastructura 0.8
+holds a name that sorts above every migration this project ships -- its own
+init script, `mutastructura-init.sql', which 0.9 no longer ships.  Without the
+flag that stale name reads as the newest thing applied and every later
+migration is held back as outdated, which is the one case where the order on
+disk is not the order a deployment needs: see
+`2026-12-07_18:00:00_forget_the_stale_mutastructura_init_ledger_row.sql', the
+migration that removes it.  After that the ledger agrees with the files and the
+flag costs nothing."
   (time-machine-manifest-shell (list "mutastructura"
                                      "--database" "sqlite3"
                                      "--connection" pingwing-db
-                                     "--migrations" migrations-dir)
+                                     "--migrations" migrations-dir
+                                     "--out-of-order")
                                #:verbose? #t))
 
 (define (fmt)

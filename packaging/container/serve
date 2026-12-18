@@ -15,11 +15,16 @@ cd /app
 
 database=/etc/pingwing/pingwing.db
 
+# `--out-of-order' is what `maak migrate' asks for too: a ledger written by
+# mutastructura 0.8 holds its own init script, whose name sorts above every
+# migration this project ships, and without the flag that stale row reads as
+# the newest thing applied and holds every later migration back for ever.
 migrate() {
   mutastructura \
     --database sqlite3 \
     --connection "$database" \
-    --migrations resources/migrations/sqlite "$@"
+    --migrations resources/migrations/sqlite \
+    --out-of-order "$@"
 }
 
 command="${1:-serve}"
