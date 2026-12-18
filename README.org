@@ -750,6 +750,9 @@ The fields are:
 - ~recipients~ -- a non-empty list of ~{"name", "address"}~ objects.  Each
   recipient is delivered to *separately*: the mail server sees one message per
   address, and no recipient can read the others' addresses off the ~To~ header.
+  Every recipient needs an ~address~: one that has none -- ~false~, null or left
+  out -- is refused with the recipient as it arrived, because a task queued for
+  it is three attempts spent on a message with nowhere to go.
 
 ** ~GET /api/v1/tasks~ -- look at the queue
 :PROPERTIES:
@@ -1486,7 +1489,9 @@ Two more that save a deployment some head-scratching:
   after ~stale-processing-seconds~.  A graceful stop finishes the sweep first.
 - Watch ~last_error~ rather than your mailbox: a refused delivery and a delivery
   that never left read very differently there, and the column keeps the answer
-  whether or not anybody was watching the log.
+  whether or not anybody was watching the log.  A recipient with no address is
+  recorded as ~the recipient has no address to deliver to~ without spending an
+  attempt or a retry: nothing in a retry can give it one.
 
 ------------------
 

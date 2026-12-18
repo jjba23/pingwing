@@ -333,49 +333,58 @@ task's id alone rather than by a trace that was never there."
 ;;; --------------------------------------------------------------- sending
 
 (define* (do-send-mail #:key task recipient settings)
-  "Deliver TASK's message to one RECIPIENT, answering `(cons ok? detail)'."
-  (let ((v (assoc-ref settings
+  "Deliver TASK's message to one RECIPIENT, answering `(cons ok? detail)'.
+
+A recipient with no address is answered here rather than handed to the sender:
+the queue holds rows written before the inbox refused one, and libcurl raised
+a type error on `#f' that told nobody which field was wrong.  Retrying cannot
+give it an address, so the attempt is not spent."
+  (let ((address (and (list? recipient)
+                      (assoc-ref recipient "address")))
+        (v (assoc-ref settings
                       'mail)))
-    (call-blocking (lambda ()
-                     (pingwing-send-mail #:id (assq-ref task
-                                                        'id)
-                                         #:access-key (assoc-ref v
-                                                                 'access-key)
-                                         #:access-secret (assoc-ref v
-                                                                    'access-secret)
-                                         #:access-server (assoc-ref v
-                                                                    'access-server)
-                                         #:access-port (assoc-ref v
-                                                                  'access-port)
-                                         #:from-name (assq-ref task
-                                                               'sender-name)
-                                         #:from-address (assq-ref task
-                                                                  'sender-address)
-                                         #:to-name (assoc-ref recipient "name")
-                                         #:to-address (assoc-ref recipient
-                                                                 "address")
-                                         #:subject (assq-ref task
-                                                             'subject)
-                                         #:body (body-from-task #:task task)
-                                         #:body-html (html-body-from-task
-                                                      #:task task)
-                                         #:attempts (setting settings
-                                                             'mail
-                                                             'attempts 3)
-                                         #:retry-base-seconds (setting
-                                                               settings
-                                                               'mail
-                                                               'retry-delay-seconds
-                                                               3)
-                                         #:tmp-dir (setting settings
-                                                            'mail
-                                                            'tmp-dir "tmp")
-                                         #:use-ssl (setting settings
-                                                            'mail
-                                                            'use-ssl 1)
-                                         #:verbose (setting settings
-                                                            'mail
-                                                            'verbose #f))))))
+    (if (not (and (string? address)
+                  (not (string-null? address))))
+        (cons #f "the recipient has no address to deliver to")
+        (call-blocking (lambda ()
+                         (pingwing-send-mail #:id (assq-ref task
+                                                            'id)
+                                             #:access-key (assoc-ref v
+                                                                     'access-key)
+                                             #:access-secret (assoc-ref v
+                                                                        'access-secret)
+                                             #:access-server (assoc-ref v
+                                                                        'access-server)
+                                             #:access-port (assoc-ref v
+                                                                      'access-port)
+                                             #:from-name (assq-ref task
+                                                                   'sender-name)
+                                             #:from-address (assq-ref task
+                                                                      'sender-address)
+                                             #:to-name (assoc-ref recipient "name")
+                                             #:to-address address
+                                             #:subject (assq-ref task
+                                                                 'subject)
+                                             #:body (body-from-task #:task task)
+                                             #:body-html (html-body-from-task
+                                                          #:task task)
+                                             #:attempts (setting settings
+                                                                 'mail
+                                                                 'attempts 3)
+                                             #:retry-base-seconds (setting
+                                                                   settings
+                                                                   'mail
+                                                                   'retry-delay-seconds
+                                                                   3)
+                                             #:tmp-dir (setting settings
+                                                                'mail
+                                                                'tmp-dir "tmp")
+                                             #:use-ssl (setting settings
+                                                                'mail
+                                                                'use-ssl 1)
+                                             #:verbose (setting settings
+                                                                'mail
+                                                                'verbose #f)))))))
 
 (define (failures->text failures)
   (string-join (map cdr failures) " | "))

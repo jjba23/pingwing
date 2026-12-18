@@ -288,6 +288,8 @@ field so a reading can send all of them but one."
 (define unknown-template-body #f)
 (define no-recipients-code #f)
 (define no-recipients-body #f)
+(define recipient-without-address-code #f)
+(define recipient-without-address-body #f)
 (define no-sender-code #f)
 (define no-sender-body #f)
 (define custom-no-heading-code #f)
@@ -403,6 +405,15 @@ whether it ever did: ten seconds is longer than the worker's five-second rest."
     (lambda (code body)
       (set! no-recipients-code code)
       (set! no-recipients-body body)))
+  ;; The same mistake one level down: a recipient list that is a list, holding
+  ;; an object with no address.  Queued, its delivery is an attempt spent on a
+  ;; message with nowhere to go.
+  (call-with-values (lambda ()
+                      (post-task (task-body #:recipients
+                                            "[{\"name\":\"Joe\",\"address\":false}]")))
+    (lambda (code body)
+      (set! recipient-without-address-code code)
+      (set! recipient-without-address-body body)))
   (call-with-values (lambda () (post-task (task-body #:sender-address #f)))
     (lambda (code body)
       (set! no-sender-code code)
@@ -513,6 +524,16 @@ whether it ever did: ten seconds is longer than the worker's five-second rest."
                (assert-contains #:name "and the answer says so"
                                 #:expect (message-of no-recipients-body)
                                 #:got "recipients"))
+         (test "a recipient with no address is refused"
+               (assert-equal #:name
+                             "a mail with nowhere to go is not queued"
+                             #:expect 400
+                             #:got recipient-without-address-code)
+               (assert-contains #:name
+                                "and the answer names the recipient it came with"
+                                #:expect (message-of
+                                          recipient-without-address-body)
+                                #:got "address"))
          (test "a task with no sender is refused"
                (assert-equal #:name "a message with no sender is not a task"
                              #:expect 400

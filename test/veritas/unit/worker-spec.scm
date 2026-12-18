@@ -15,7 +15,11 @@
 ;;; Nothing here talks to a mail server.  A task whose template pingwing does
 ;;; not know, and one whose template variables are not JSON, both end before
 ;;; `do-send-mail' is reached -- which is exactly the path that decides whether
-;;; a task is retried or given up on, so it is the path worth pinning down.
+;;; a task is retried or given up on, so it is the path worth pinning down.  A
+;;; recipient with no address ends inside `do-send-mail': the row is answered
+;;; before the sender is handed `#f' to build a file name and a curl option
+;;; out of, which is what an older release answered with a type error naming
+;;; nothing.
 ;;;
 ;;; The parties that spawn fibers run inside a suite of their own that is not
 ;;; concurrent: veritas runs the tests of a concurrent suite in fibers, and a
@@ -264,6 +268,8 @@ number of workers that were in flight at once."
                (subject "a subject")
                (template "password-reset")
                (template-vars reset-vars)
+               (recipients
+                "[{\"name\":\"Joe\",\"address\":\"j@example.invalid\"}]")
                (updated-at #f)
                (last-error ""))
   "A task as a caller inserts one, with nothing invented beyond what the API
@@ -276,7 +282,7 @@ requires."
     (sender-name . "No Reply")
     (sender-address . "n@x.y")
     (subject unquote subject)
-    (recipients . "[{\"name\":\"Joe\",\"address\":\"j@example.invalid\"}]")
+    (recipients unquote recipients)
     (created-at unquote created-at)
     ,@(if updated-at
           `((updated-at unquote updated-at))
@@ -290,6 +296,14 @@ requires."
                  (equal? (assq-ref t
                                    'id) id))
                (get-recent-tasks repository 50))))
+
+(define (full-row-of id)
+  "The task ID as the worker reads it: the whole row, recipients and template
+variables included -- the narrow list an operator reads leaves those two out."
+  (car (filter (lambda (t)
+                 (equal? (assq-ref t
+                                   'id) id))
+               (get-pending-tasks repository 50))))
 
 (define (status-of id)
   (let ((row (row-of id)))
@@ -312,6 +326,15 @@ requires."
                    #:created-at 2
                    #:template-vars "this is not JSON"))
 
+;; A row the queue holds since before the inbox refused one: the recipient's
+;; address is `false', and `attempts' is one short of the ceiling so this run
+;; is the last one it gets and the row ends `failed' rather than requeued.
+(insert-task repository
+             (task #:id "no-recipient-address"
+                   #:created-at 3
+                   #:attempts 2
+                   #:recipients "[{\"name\":\"Joe\",\"address\":false}]"))
+
 (run-one-task #:task-repo repository
               #:task (row-of "no-such-template")
               #:settings settings)
@@ -320,11 +343,18 @@ requires."
               #:task (row-of "unreadable-vars")
               #:settings settings)
 
+(run-one-task #:task-repo repository
+              #:task (full-row-of "no-recipient-address")
+              #:settings settings)
+
 (define refused
   (row-of "no-such-template"))
 
 (define crashed
   (row-of "unreadable-vars"))
+
+(define addressee-less
+  (row-of "no-recipient-address"))
 
 (define processing-suite
   (suite "the processor"
@@ -352,7 +382,23 @@ requires."
                                 'task-status))
                (assert-true (not (string-null? (assq-ref crashed
                                                           'last-error)))
-                            #:name "the reason is not left blank"))))
+                            #:name "the reason is not left blank"))
+         (test "a recipient with no address fails the task with words"
+               (assert-equal #:name
+                "the row is failed, not left pending"
+                #:expect "failed"
+                #:got (assq-ref addressee-less
+                                'task-status))
+               (assert-contains #:name
+                "and the reason says what is missing, not what type it was"
+                #:expect (assq-ref addressee-less
+                                  'last-error)
+                #:got "the recipient has no address to deliver to")
+               (assert-not-contains #:name
+                "and no type error of the sender's is left in it"
+                #:expect (assq-ref addressee-less
+                                  'last-error)
+                #:got "misc-error"))))
 
 ;;; ====== a whole sweep ======
 ;;;

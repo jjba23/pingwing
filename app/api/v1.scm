@@ -54,6 +54,28 @@
          (string? v)
          (not (string-null? v)) v)))
 
+(define (recipient-list recipients)
+  "RECIPIENTS as a list: a JSON array arrives as a vector, and either is read."
+  (cond
+    ((vector? recipients)
+     (vector->list recipients))
+    ((list? recipients)
+     recipients)
+    (else '())))
+
+;; A recipient with no address is a delivery that cannot happen: the worker
+;; spends three attempts on a message with nowhere to go and the queue learns
+;; about it as a failure minutes later.  Refused when it is handed over, with
+;; the recipient as it arrived, the way every other missing value is -- and
+;; what a caller that has a user without an address needs, which is to know
+;; before it walks away.
+(define (missing-recipient-address recipients)
+  "The first recipient in RECIPIENTS that has no usable address, or #f."
+  (find (lambda (recipient)
+          (not (and (list? recipient)
+                    (field recipient "address"))))
+        (recipient-list recipients)))
+
 ;; Artanis hands the request body over as bytes; a body that arrived as a
 ;; string (a form post, another version) is read as it is.  Either way the
 ;; handler is looking at text by the time it tries to parse it.
@@ -129,6 +151,13 @@
                      ((not (non-empty-collection? recipients))
                       (bad-request rc
                        "recipients must be a non-empty list of {name, address} objects"))
+                     ((missing-recipient-address recipients)
+                      =>
+                      (lambda (bad)
+                        (bad-request rc
+                                     (format #f
+                                      "every recipient needs an address, and this one has none: ~a"
+                                      (scm->json-string bad)))))
                      ((not (list? template-vars))
                       (bad-request rc
                        "template-vars must be a JSON object of the template's variables"))
