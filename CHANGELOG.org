@@ -15,6 +15,12 @@ works.
 
 ------------------
 
+* v0.12.0 (2026-12-18)
+
+** Changed
+
+- PingWing refuses a recipient with no address -- at the inbox with a 400 naming the recipient, and in the worker, which records 'the recipient has no address to deliver to' instead of spending three attempts on a libcurl misc-error -- and its migrations apply with --out-of-order, with two migrations that forget the stale mutastructura-init ledger row and realign the three checksums the MIT relicense rewrote, so mutastructura validate passes on a database made by an older release.
+
 * v0.11.0 (2026-12-17)
 
 ** Changed
